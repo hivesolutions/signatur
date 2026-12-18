@@ -4,7 +4,7 @@ What is known about the F3S format, how Gravostyle lays it out and how the Signa
 
 ## F3S format
 
-Parser: `f3s_parser.py` of gravo-native (`docs/F3S_FORMAT.md` and `docs/RE_F3S_FONT.md` there have the full reverse engineering notes).
+Parser: `src/gravo_native/f3s_parser.py` of gravo-native (`docs/F3S_FORMAT.md` and `docs/RE_F3S_FONT.md` there have the full reverse engineering notes).
 
 - The whole file is XOR obfuscated with a single byte key, the byte stored at `0x20` (that reserved region decodes to zero).
 - Little endian header: the font name in the first 32 bytes (UTF-16LE, NUL padded, this is the name Gravostyle sorts its font dropdown by), the index size at `0x26` (uint32), the index from `0x3C` with 6 byte entries (uint16 char code, uint32 glyph offset).

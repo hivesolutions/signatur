@@ -107,12 +107,13 @@ class F3SModelTest(unittest.TestCase):
         shutil.rmtree(self.temp_dir)
 
     def test_parser(self):
-        if not os.path.exists(os.path.join(M.GRAVO_NATIVE, "f3s_parser.py")):
+        native = os.path.join(M.GRAVO_NATIVE, "src", "gravo_native", "f3s_parser.py")
+        if not os.path.exists(native):
             self.skipTest("Skipping test: gravo-native unavailable")
 
         M._PARSER = None
         parser = M.parser()
-        self.assertEqual(parser.__name__, "f3s_parser")
+        self.assertEqual(parser.__name__, "gravo_native.f3s_parser")
         self.assertEqual(M.parser(), parser)
 
     def test_parser_missing(self):
