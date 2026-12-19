@@ -127,7 +127,7 @@ class SelftestTest(unittest.TestCase):
         )
 
     def test_test_fonts_committed(self):
-        parser = os.path.join(M.GRAVO_NATIVE, "f3s_parser.py")
+        parser = os.path.join(M.GRAVO_NATIVE, "src", "gravo_native", "f3s_parser.py")
         fonts = os.path.join(M.GRAVO_PILOT, "src", "gravo_pilot", "res", "fonts")
         if not os.path.exists(parser) or not os.path.isdir(fonts):
             self.skipTest("Skipping test: gravo-native or gravo-pilot unavailable")
@@ -166,7 +166,7 @@ class SelftestTest(unittest.TestCase):
         )
 
     def test_test_glyphs_committed(self):
-        parser = os.path.join(M.GRAVO_NATIVE, "f3s_parser.py")
+        parser = os.path.join(M.GRAVO_NATIVE, "src", "gravo_native", "f3s_parser.py")
         fonts = os.path.join(M.GRAVO_PILOT, "src", "gravo_pilot", "res", "fonts")
         if not os.path.exists(parser) or not os.path.isdir(fonts):
             self.skipTest("Skipping test: gravo-native or gravo-pilot unavailable")

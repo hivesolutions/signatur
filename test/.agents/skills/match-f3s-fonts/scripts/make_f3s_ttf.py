@@ -483,7 +483,7 @@ class MakeF3STTFTest(unittest.TestCase):
             self.assertEqual(G.build_font(dict(entry, scale=scale)), data)
 
     def test_build_font_manifest(self):
-        native = os.path.join(M.GRAVO_NATIVE, "f3s_parser.py")
+        native = os.path.join(M.GRAVO_NATIVE, "src", "gravo_native", "f3s_parser.py")
         pilot = os.path.join(M.GRAVO_PILOT, "src", "gravo_pilot")
         if not os.path.exists(native) or not os.path.exists(pilot):
             self.skipTest("Skipping test: gravo-native or gravo-pilot unavailable")

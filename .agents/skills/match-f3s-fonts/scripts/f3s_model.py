@@ -78,13 +78,15 @@ def parser():
     global _PARSER
     if _PARSER:
         return _PARSER
-    if not os.path.exists(os.path.join(GRAVO_NATIVE, "f3s_parser.py")):
+    if not os.path.exists(
+        os.path.join(GRAVO_NATIVE, "src", "gravo_native", "f3s_parser.py")
+    ):
         raise RuntimeError(
             "gravo-native not found at %s, clone hivesolutions/gravo-native and point GRAVO_NATIVE at it"
             % GRAVO_NATIVE
         )
-    sys.path.insert(0, GRAVO_NATIVE)
-    import f3s_parser
+    sys.path.insert(0, os.path.join(GRAVO_NATIVE, "src"))
+    from gravo_native import f3s_parser
 
     _PARSER = f3s_parser
     return _PARSER
