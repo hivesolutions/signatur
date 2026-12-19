@@ -135,6 +135,27 @@ describe("Fonts", function() {
             assert.strictEqual(readFont(lib.adjustFont(buildFont(symbol))).unitsPerEm, 1000);
         });
 
+        it("should only look for the H in the first Unicode subtable", () => {
+            // lists the subtable that has the H after one that does not, as
+            // going through all of them takes seconds in a crafted font
+            const tables = buildTables(650, 1);
+            const subtable = tables.cmap.subarray(12);
+            const header = Buffer.alloc(20);
+            header.writeUInt16BE(2, 2);
+            [4, 12].forEach((record, index) => {
+                header.writeUInt16BE(3, record);
+                header.writeUInt16BE(1, record + 2);
+                header.writeUInt32BE(20 + index * subtable.length, record + 4);
+            });
+            const unmapped = Buffer.from(subtable);
+            unmapped.writeUInt16BE(73, 14);
+            unmapped.writeUInt16BE(73, 20);
+            tables.cmap = Buffer.concat([header, unmapped, subtable]);
+            assert.strictEqual(readFont(lib.adjustFont(buildFont(tables))).unitsPerEm, 1000);
+            tables.cmap = Buffer.concat([header, subtable, unmapped]);
+            assert.strictEqual(readFont(lib.adjustFont(buildFont(tables))).unitsPerEm, 929);
+        });
+
         it("should adjust a font without an OS/2 table", () => {
             const tables = buildTables(650, 1);
             delete tables["OS/2"];
@@ -211,6 +232,25 @@ describe("Fonts", function() {
             font.writeUInt32BE(0xffffffff, 20);
             assert.throws(() => lib.adjustFont(font), /font is damaged/);
         });
+
+        it("should refuse a truncated font that still has its metrics", () => {
+            const tables = buildTables(750);
+            tables.zzzz = Buffer.alloc(64);
+            const font = buildFont(tables);
+            assert.ok(lib.adjustFont(font).length === font.length);
+            assert.throws(
+                () => lib.adjustFont(font.subarray(0, font.length - 4)),
+                /font is damaged/
+            );
+        });
+    });
+
+    describe("#fontLabel()", function() {
+        it("should capitalize every segment of the name", () => {
+            assert.strictEqual(lib.fontLabel("poiret-one"), "Poiret One");
+            assert.strictEqual(lib.fontLabel("futura-3l"), "Futura 3l");
+            assert.strictEqual(lib.fontLabel("amor"), "Amor");
+        });
     });
 
     describe("#uploadedFonts()", function() {
@@ -258,14 +298,6 @@ describe("Fonts", function() {
             const file = path.join(directory, "file");
             fs.writeFileSync(file, "");
             await assert.rejects(() => lib.uploadedFonts(file), { code: "ENOTDIR" });
-        });
-    });
-
-    describe("#fontLabel()", function() {
-        it("should capitalize every segment of the name", () => {
-            assert.strictEqual(lib.fontLabel("poiret-one"), "Poiret One");
-            assert.strictEqual(lib.fontLabel("futura-3l"), "Futura 3l");
-            assert.strictEqual(lib.fontLabel("amor"), "Amor");
         });
     });
 
