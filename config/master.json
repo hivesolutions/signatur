@@ -9,6 +9,7 @@
             "scriptround1l",
             "coolemojis"
         ],
+        "uploaded_fonts": true,
         "elements": ["text", "calligraphy"]
     },
     "laser": {
@@ -20,7 +21,8 @@
             "script4121l",
             "scriptround1l",
             "coolemojis"
-        ]
+        ],
+        "uploaded_fonts": true
     },
     "fresa": {
         "fonts": ["helvetica1l", "scriptround1l"],

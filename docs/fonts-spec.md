@@ -1,6 +1,6 @@
 # Fonts Specification
 
-This document describes the on disk layout, the filename rules and the wire format of the font catalog owned by the admin UI under `/settings`. The authoritative validator lives in `lib/util/emojis.js`; this document tracks it.
+This document describes the on disk layout, the filename rules and the wire format of the font catalog owned by the admin UI under `/settings`. The authoritative validator lives in `lib/util/emojis.js` and the handling of the uploaded text fonts in `lib/util/fonts.js`; this document tracks them.
 
 ## On disk layout
 
@@ -11,6 +11,8 @@ static/fonts/
   coolemojis.ttf                  Cool Emojis display font (browser)
   coolemojis.mapping.json         Cool Emojis display to engraving bridge
   helvetica4l.ttf                 text font display half (browser)
+  poiret-one.ttf                  uploaded text font display half, as uploaded
+  poiret-one-f3s.ttf              uploaded text font display half, adjusted to the engraving
   ...
   f3s/
     emoji/                        Cool Emojis engraving glyphs (one per char)
@@ -31,7 +33,18 @@ Filenames are validated server side so that arbitrary paths cannot be crafted th
 | Surface         | Pattern                                  | Notes                                                                                                |
 | --------------- | ---------------------------------------- | ---------------------------------------------------------------------------------------------------- |
 | emoji `.f3s`    | `^[a-z0-9]+(?:[-.][a-z0-9]+)*\.f3s$`     | Lowercase alphanumeric segments separated by hyphens or dots so `1101.coracao` keeps working.        |
-| text font name  | `^[a-z0-9]+(?:-[a-z0-9]+)*$`             | Lowercase alphanumeric segments separated by hyphens, no leading or trailing hyphen.                 |
+| text font name  | `^[a-z0-9]+(?:-[a-z0-9]+)*$`             | Lowercase alphanumeric segments separated by hyphens, no leading or trailing hyphen and no `-f3s` suffix. |
+
+## Uploaded text fonts
+
+A text font is available on the viewport once both its halves are installed, after the bundled fonts and only for the technologies with `uploaded_fonts` set on `config/master.json`. The text refers to it by its canonical name, the one its `.f3s` is resolved and engraved with, the label shown to the user being made out of it (`Poiret One` for `poiret-one`).
+
+The viewport draws a font with its em at 1/0.7 of the font size, so the capitals are only drawn at the size they are engraved with when they are 0.7 of the em, and centres the text by its line box. `adjustFont(buffer)` in `lib/util/fonts.js` makes the `<name>-f3s.ttf` counterpart of an upload follow both rules, changing only the metrics of the font:
+
+- the units per em are the height of the capitals over 0.7, the height being the one stated by the OS/2 table (`sCapHeight`) or else the top of the `H`, the same rule the capitals of a converted `.f3s` are sized by
+- the ascent and the descent keep their sum and differ by the height of the capitals, on the hhea, the typographic and the Windows metrics
+
+The outlines and the spacing are the ones of the upload. A CFF font (`.otf`) whose capitals are not 0.7 of its em is rejected, as its outlines have an em of their own, and so is a damaged font. An uploaded font without a counterpart is drawn as it is, and uploading a font with the name of a bundled one keeps the bundled counterpart.
 
 ## Mapping JSON
 
@@ -64,7 +77,7 @@ Every admin endpoint below is gated by `lib.requireAdmin`. The resolver at the b
 | `POST` | `/settings/emojis/f3s/:filename/delete`    | Delete one emoji engraving glyph by filename.                                               |
 | `GET`  | `/settings/fonts`                          | List installed text fonts as `{ fonts: [{ name, ttf, f3s }, ...] }` rows.                   |
 | `POST` | `/settings/fonts`                          | Upload one paired text font; form fields are `name` plus the `ttf` and `f3s` file payloads. |
-| `POST` | `/settings/fonts/:name/delete`             | Delete both halves of a text font by canonical name.                                        |
+| `POST` | `/settings/fonts/:name/delete`             | Delete both halves of a text font by canonical name, along with its adjusted counterpart.   |
 | `GET`  | `/settings/fonts/resolve?names=a,b,c`      | Resolve font names into a `{ fonts: { name: base64 } }` engraving payload map.              |
 
 ## Wire format with colony print

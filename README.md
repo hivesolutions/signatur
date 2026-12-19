@@ -205,9 +205,12 @@ The admin UI replaces the previous manual file drop. The on disk layout it owns 
 
 To add a new text font (Helvetica, Roman, Script, etc.) to the system, sign in as an admin and use the `Fonts` tab on `/settings`:
 
-1. Pick a lowercase hyphenated font name (e.g. `helvetica4l`).
+1. Pick a lowercase hyphenated font name (e.g. `poiret-one`), shown to the user as `Poiret One`.
 2. Upload both halves together: the display `.ttf` (browser font) and the engraving `.f3s` (engraving machine font). Both halves are required so the two surfaces stay in sync.
-3. The `Fonts` tab lists every installed font with both halves status; use the per row delete button to remove stale entries.
+3. The next time the engraving viewport is opened the new font is on the font picker, for the technologies of `config/master.json` with `uploaded_fonts` set, and its `.f3s` travels along with every print job that uses it.
+4. The `Fonts` tab lists every installed font with both halves status; use the per row delete button to remove stale entries.
+
+The upload also makes a `<name>-f3s.ttf` counterpart out of the display font, the one the pages draw the text with, whose capitals are at the engraved size and centred on the line, as the engraving software sets them. The spacing of the letters is the one of the `.ttf`, so the `.f3s` is expected to be made out of it; the preview of any other pair has to be matched with the `match-f3s-fonts` skill. An `.otf` is only accepted when its capitals already are 0.7 of its em, as its outlines are not resized.
 
 ## Font Management
 
@@ -218,6 +221,8 @@ static/fonts/
   coolemojis.ttf                  display, browser (Emojis tab)
   coolemojis.mapping.json         display to engraving bridge (Emojis tab)
   helvetica4l.ttf                 display, browser (Fonts tab)
+  poiret-one.ttf                  display, as uploaded (Fonts tab)
+  poiret-one-f3s.ttf              display, adjusted to the engraving (made by the upload)
   ...
   f3s/
     emoji/                        engraving glyphs (Emojis tab)
@@ -228,10 +233,12 @@ static/fonts/
       ...
 ```
 
+The uploads are only kept on this directory, so a deployment that replaces the container must mount `static/fonts` as a volume for them to outlive it, the emojis and the text fonts alike. The fonts bundled with a new image are then hidden by the ones of the volume, that has to be synced with them (a missing `-f3s.ttf` file fails with a 404).
+
 Filename invariants are validated server side:
 
 * emoji `.f3s` files match `^[a-z0-9]+(?:[-.][a-z0-9]+)*\.f3s$` so the existing `1101.coracao` dotted form keeps working alongside a hyphenated form
-* text font names match `^[a-z0-9]+(?:-[a-z0-9]+)*$` so both halves land at the canonical `<name>.ttf` and `<name>.f3s` paths
+* text font names match `^[a-z0-9]+(?:-[a-z0-9]+)*$` so both halves land at the canonical `<name>.ttf` and `<name>.f3s` paths, and must not end with `-f3s`, the suffix of the adjusted fonts
 
 The following HTTP endpoints back the UI. Every entry is gated by `lib.requireAdmin` except the resolver at the bottom, which is callable by any signed in user so the print confirm modal can attach the engraving payloads to the print envelope without elevating privileges:
 
@@ -243,8 +250,10 @@ The following HTTP endpoints back the UI. Every entry is gated by `lib.requireAd
 | `POST` | `/settings/emojis/f3s/:filename/delete`    | Delete one emoji engraving glyph by filename.                                                 |
 | `GET`  | `/settings/fonts`                          | List installed text fonts as `{ fonts: [{ name, ttf, f3s }, ...] }` rows.                     |
 | `POST` | `/settings/fonts`                          | Upload one paired text font; form fields are `name` plus the `ttf` and `f3s` file payloads.   |
-| `POST` | `/settings/fonts/:name/delete`             | Delete both halves of a text font by canonical name.                                          |
+| `POST` | `/settings/fonts/:name/delete`             | Delete both halves of a text font by canonical name, along with its adjusted counterpart.     |
 | `GET`  | `/settings/fonts/resolve?names=a,b,c`      | Resolve font names into a `{ fonts: { name: base64 } }` engraving payload map.                |
+
+The font faces of the uploaded fonts are served by `GET /fonts.css`, a public style sheet linked by every page, so the text rendered by Headless for the receipts and the images uses them too.
 
 ## License
 
