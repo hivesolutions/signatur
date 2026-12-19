@@ -73,12 +73,14 @@ app.use(bodyParser.urlencoded({ extended: true }));
 // so it must be public to keep returning a clean 404 instead of
 // redirecting to /login, and the text route is hit by Headless
 // from /receipt and /image without the user's cookie so it must
-// also stay reachable for those rendering flows to work
+// also stay reachable for those rendering flows to work, along
+// with the style sheet of the uploaded fonts that it links to
 const PUBLIC_PATHS = [
     "/login",
     "/logout",
     "/info",
     "/favicon.ico",
+    "/fonts.css",
     "/static",
     "/convert",
     "/text"
@@ -486,6 +488,19 @@ app.post("/settings/emojis/f3s", lib.requireAdmin, emojisF3sUpload, (req, res, n
             errors.push("file is required");
         }
 
+        // refuses the name of an uploaded font, as the engraving half
+        // of both is resolved by the name alone when the job is sent
+        // and the one of the emoji would be engraved for the font
+        if (filename && errors.length === 0) {
+            const fontPath = path.join(__dirname, "static", "fonts", "f3s", "fonts", filename);
+            try {
+                await fs.access(fontPath);
+                errors.push(`"${filename}" is already in use by a font`);
+            } catch (err) {
+                // file does not exist, which is the expected state
+            }
+        }
+
         if (errors.length > 0) {
             res.status(400).json({ errors: errors });
             return;
@@ -613,6 +628,8 @@ app.post("/settings/fonts", lib.requireAdmin, fontsUpload, (req, res, next) => {
             );
         } else if (EMOJIS_OWNED_FONTS.has(name)) {
             errors.push("name is reserved by the Emojis tab");
+        } else if (lib.INTERFACE_FONTS.has(name)) {
+            errors.push("name is reserved by the interface");
         }
 
         const ttfFile = req.files && req.files.ttf ? req.files.ttf[0] : null;
@@ -623,6 +640,38 @@ app.post("/settings/fonts", lib.requireAdmin, fontsUpload, (req, res, next) => {
         if (ttfFile) {
             for (const message of lib.validateEmojisFont(ttfFile.buffer)) {
                 errors.push(message);
+            }
+        }
+
+        // refuses the name of an installed emoji, as the engraving half
+        // of both is resolved by the name alone when the job is sent
+        // and the one of the emoji would be engraved for the font
+        if (errors.length === 0) {
+            const emojiPath = path.join(
+                __dirname,
+                "static",
+                "fonts",
+                "f3s",
+                "emoji",
+                `${name}.f3s`
+            );
+            try {
+                await fs.access(emojiPath);
+                errors.push(`name "${name}" is already in use by an emoji`);
+            } catch (err) {
+                // file does not exist, which is the expected state
+            }
+        }
+
+        // makes the counterpart of the font that the viewport draws the
+        // text with as it is engraved, leaving the bundled fonts with
+        // the one they already have, made by the font matching skill
+        let adjusted = null;
+        if (errors.length === 0 && !lib.BUNDLED_FONTS.has(name)) {
+            try {
+                adjusted = lib.adjustFont(ttfFile.buffer);
+            } catch (err) {
+                errors.push(err.message);
             }
         }
 
@@ -639,6 +688,12 @@ app.post("/settings/fonts", lib.requireAdmin, fontsUpload, (req, res, next) => {
         const f3sDirectory = path.join(fontsDirectory, "f3s", "fonts");
         await fs.mkdir(f3sDirectory, { recursive: true });
         await fs.writeFile(path.join(fontsDirectory, `${name}.ttf`), ttfFile.buffer);
+        if (adjusted) {
+            await fs.writeFile(
+                path.join(fontsDirectory, `${name}${lib.ADJUSTED_FONT_SUFFIX}.ttf`),
+                adjusted
+            );
+        }
         await fs.writeFile(path.join(f3sDirectory, `${name}.f3s`), f3sFile.buffer);
 
         res.json({ status: "ok", name: name });
@@ -660,10 +715,12 @@ app.post("/settings/fonts/:name/delete", lib.requireAdmin, (req, res, next) => {
 
         // removes both halves of the font pair, treating missing
         // files as already deleted so a re-run cleans up any
-        // partial state left behind by a previous failure
+        // partial state left behind by a previous failure, along
+        // with the adjusted counterpart of the uploaded fonts
         const fontsDirectory = path.join(__dirname, "static", "fonts");
         const targets = [
             path.join(fontsDirectory, `${name}.ttf`),
+            path.join(fontsDirectory, `${name}${lib.ADJUSTED_FONT_SUFFIX}.ttf`),
             path.join(fontsDirectory, "f3s", "fonts", `${name}.f3s`)
         ];
         let removed = false;
@@ -792,6 +849,19 @@ app.get("/settings/fonts/resolve", (req, res, next) => {
     clojure().catch(next);
 });
 
+app.get("/fonts.css", (req, res, next) => {
+    async function clojure() {
+        // declares the uploaded fonts on every page, as the style sheet
+        // of the application only has the bundled ones, built on every
+        // request so an upload is picked up by the next page opened
+        const fonts = await lib.uploadedFonts(path.join(__dirname, "static", "fonts"));
+        res.setHeader("Content-Type", "text/css; charset=utf-8");
+        res.setHeader("Cache-Control", "no-cache");
+        res.send(lib.fontFaces(fonts));
+    }
+    clojure().catch(next);
+});
+
 app.get("/welcome", (req, res, next) => {
     const fullscreen =
         req.query.fullscreen !== undefined
@@ -833,32 +903,46 @@ app.get("/signature", (req, res, next) => {
 });
 
 app.get("/viewport", (req, res, next) => {
-    const fullscreen =
-        req.query.fullscreen !== undefined
-            ? req.query.fullscreen === "1"
-            : req.session.fullscreen === "1";
-    const theme = req.query.theme || req.session.theme || "";
-    const locale = lib.resolveLocale(req.query.locale || req.session.locale);
-    req.session.fullscreen = fullscreen ? "1" : "0";
-    req.session.theme = theme;
-    req.session.locale = locale;
-    req.session.config = req.session.config || {};
-    req.session.config.text = req.query.text || req.session.config.text || null;
-    const features = lib.resolveFeatures(req.session);
-    res.render("viewport" + (locale ? `-${locale}` : ""), {
-        fullscreen: fullscreen,
-        theme: theme,
-        conf: lib.conf,
-        master: master,
-        masterb64: masterb64,
-        options: master[req.session.config.technology] || {},
-        config: req.session.config || {},
-        text: lib.deserializeText(req.session.config.text) || null,
-        viewportMode: req.session.viewport_mode === "store" ? "store" : "technical",
-        features: features,
-        featuresb64: Buffer.from(JSON.stringify(features)).toString("base64"),
-        back: "/"
-    });
+    async function clojure() {
+        const fullscreen =
+            req.query.fullscreen !== undefined
+                ? req.query.fullscreen === "1"
+                : req.session.fullscreen === "1";
+        const theme = req.query.theme || req.session.theme || "";
+        const locale = lib.resolveLocale(req.query.locale || req.session.locale);
+        req.session.fullscreen = fullscreen ? "1" : "0";
+        req.session.theme = theme;
+        req.session.locale = locale;
+        req.session.config = req.session.config || {};
+        req.session.config.text = req.query.text || req.session.config.text || null;
+        const features = lib.resolveFeatures(req.session);
+
+        // keeps the viewport working with the bundled fonts when the
+        // uploaded ones can not be listed (eg: permissions), logging the
+        // error so it is not mistaken for a catalog without fonts
+        let uploadedFonts = [];
+        try {
+            uploadedFonts = await lib.uploadedFonts(path.join(__dirname, "static", "fonts"));
+        } catch (err) {
+            util.Logging.error(err);
+        }
+        res.render("viewport" + (locale ? `-${locale}` : ""), {
+            fullscreen: fullscreen,
+            theme: theme,
+            conf: lib.conf,
+            master: master,
+            masterb64: masterb64,
+            options: master[req.session.config.technology] || {},
+            config: req.session.config || {},
+            text: lib.deserializeText(req.session.config.text) || null,
+            uploadedFonts: uploadedFonts,
+            viewportMode: req.session.viewport_mode === "store" ? "store" : "technical",
+            features: features,
+            featuresb64: Buffer.from(JSON.stringify(features)).toString("base64"),
+            back: "/"
+        });
+    }
+    clojure().catch(next);
 });
 
 app.get("/report", (req, res, next) => {

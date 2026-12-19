@@ -10,6 +10,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 * Support for the key the headless service requires, sent with every receipt and image render
+* Uploaded fonts on the font picker of the viewport, ready to be engraved the next time it is opened - [#97](https://github.com/hivesolutions/signatur/issues/97)
+* Uploaded fonts are previewed at the size and height they are engraved with - [#98](https://github.com/hivesolutions/signatur/issues/98)
 
 ### Changed
 

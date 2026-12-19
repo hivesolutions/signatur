@@ -273,6 +273,11 @@
                     <% if (!options.fonts || options.fonts.includes("scriptround1l")) { %>
                         <div class="font" data-font="Script Round 1L" style="font-family: 'Script Round 1L';">Script Round 1L</div>
                     <% } %>
+                    <% if (!options.fonts || options.uploaded_fonts) { %>
+                        <% uploadedFonts.forEach(function(font) { %>
+                            <div class="font" data-font="<%= font.name %>" style="font-family: '<%= font.name %>';"><%= font.label %></div>
+                        <% }); %>
+                    <% } %>
                     <% if (!options.fonts || options.fonts.includes("coolemojis")) { %>
                         <div class="font" data-font="Cool Emojis" style="font-family: 'Helvetica';">Cool Emojis</div>
                     <% } %>
