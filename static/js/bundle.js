@@ -1305,6 +1305,7 @@ const countLines = function(text) {
                 const label = jQuery(".fonts-row-name", row).text();
                 const visible = jQuery(this).val() === "1";
                 const inputs = jQuery(".fonts-row-visibility > .option-chip-input", row);
+                const previous = inputs.filter("[value='" + (visible ? "0" : "1") + "']");
                 inputs.prop("disabled", true);
                 try {
                     const response = await fetch(
@@ -1323,6 +1324,7 @@ const countLines = function(text) {
                             // silently ignores non JSON error responses
                         }
                         showFeedback(feedback, "error", message);
+                        previous.prop("checked", true);
                         await fetchFontsList(context, emptyLabel, deleteLabel);
                         return;
                     }
@@ -1331,7 +1333,7 @@ const countLines = function(text) {
                     showFeedback(feedback, "success", label + ": " + message);
                 } catch (error) {
                     showFeedback(feedback, "error", networkErrorLabel);
-                    inputs.filter("[value='" + (visible ? "0" : "1") + "']").prop("checked", true);
+                    previous.prop("checked", true);
                 } finally {
                     inputs.prop("disabled", false);
                 }

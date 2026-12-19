@@ -222,6 +222,23 @@ describe("FontsManager", function() {
             assert.strictEqual(feedback.text(), "font not found");
         });
 
+        it("should go back to the option in effect when the fonts can not be listed", async () => {
+            // the list is what brings the state of the server back, so the
+            // option has to be restored without it
+            respond = () => ({
+                status: 500,
+                json: () => Promise.resolve({ error: "no space left" })
+            });
+            const send = window.fetch;
+            window.fetch = (url, options) => {
+                return options ? send(url, options) : Promise.reject(new Error("offline"));
+            };
+            await pick("poiret-one", "Hidden");
+            assert.strictEqual(checked("poiret-one"), "Visible");
+            assert.strictEqual(container.find(".fonts-feedback").text(), "no space left");
+            assert.strictEqual(row("poiret-one").find(".option-chip-input:enabled").length, 2);
+        });
+
         it("should go back to the option in effect when the request fails", async () => {
             respond = () => Promise.reject(new Error("offline"));
             await pick("script4l", "Visible");

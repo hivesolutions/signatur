@@ -579,14 +579,21 @@ describe("Smoke", function() {
             path.join(fontsPath, "f3s", "fonts", name + ".f3s")
         ];
 
-        // marks the fonts hidden by the suite, that are shown again at
-        // the end as the developer may have the application running
-        const markers = [name, "roman4l", "coolemojis"].map(value =>
+        // marks the fonts hidden by the suite, that starts with all of them
+        // visible and hides again at the end the ones that the developer
+        // had hidden
+        const markers = [name, "roman4l", "scriptround1l", "coolemojis"].map(value =>
             path.join(fontsPath, "hidden", value)
         );
+        const hidden = markers.filter(marker => fs.existsSync(marker));
+
+        before(function() {
+            for (const marker of hidden) fs.rmSync(marker);
+        });
 
         after(function() {
             for (const file of files.concat(markers)) fs.rmSync(file, { force: true });
+            for (const marker of hidden) fs.writeFileSync(marker, "");
         });
 
         // shows or hides a font as the Fonts tab does, with the given
@@ -785,6 +792,58 @@ describe("Smoke", function() {
             await upload(name, ttf);
             viewport = await request("GET", "/viewport");
             assert.ok(viewport.body.includes('data-font="smoke-font"'));
+        });
+
+        it("should keep the files of a font that could not be deleted", async () => {
+            // replaces the mark of the hidden font by a directory, that can
+            // not be removed as a file, whatever the user running the suite
+            await upload(name, fs.readFileSync(path.join(fontsPath, "roman4l.ttf")));
+            fs.mkdirSync(markers[0], { recursive: true });
+            try {
+                const response = await request("POST", "/settings/fonts/" + name + "/delete");
+                assert.strictEqual(response.status, 500);
+                assert.ok(files.every(file => fs.existsSync(file)));
+            } finally {
+                fs.rmdirSync(markers[0]);
+            }
+            const response = await request("POST", "/settings/fonts/" + name + "/delete");
+            assert.strictEqual(response.status, 200);
+            assert.ok(!files.some(file => fs.existsSync(file)));
+        });
+
+        it("should keep a bundled font hidden once it is deleted", async () => {
+            // restores the halves found, as the bundled one is versioned and
+            // the other may have been uploaded by the developer
+            const halves = new Map();
+            for (const file of ["scriptround1l.ttf", "f3s/fonts/scriptround1l.f3s"]) {
+                const half = path.join(fontsPath, file);
+                if (fs.existsSync(half)) halves.set(half, fs.readFileSync(half));
+            }
+            try {
+                await setVisible("scriptround1l", "0");
+                const response = await request("POST", "/settings/fonts/scriptround1l/delete");
+                assert.strictEqual(response.status, 200);
+                let viewport = await request("GET", "/viewport");
+                assert.ok(!viewport.body.includes('data-font="Script Round 1L"'));
+
+                // the font is still listed, as the viewport offers it as soon
+                // as it is shown, even without any of its halves
+                const list = JSON.parse((await request("GET", "/settings/fonts")).body);
+                const font = list.fonts.find(value => value.name === "scriptround1l");
+                assert.deepStrictEqual(font, {
+                    name: "scriptround1l",
+                    label: "Script Round 1L",
+                    ttf: null,
+                    f3s: null,
+                    visible: false,
+                    removable: false
+                });
+                assert.strictEqual((await setVisible("scriptround1l", "1")).status, 200);
+                viewport = await request("GET", "/viewport");
+                assert.ok(viewport.body.includes('data-font="Script Round 1L"'));
+            } finally {
+                for (const [half, content] of halves) fs.writeFileSync(half, content);
+            }
         });
 
         it("should list which fonts are visible and which can be removed", async () => {

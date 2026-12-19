@@ -56,7 +56,7 @@ A font is hidden by an empty file named after it on `static/fonts/hidden/`, and 
 - A hidden font is left out of the font picker of the viewport, on top of the fonts that each technology has on `config/master.json`, and so are the inspirations with any character on a font that is not on the picker
 - The `default_font` of a profile is not selected when it is hidden, as when the technology does not have it
 - The font faces, the report, the receipt and the engraving payload ignore it, so a text that already uses the font is not changed
-- Uploading the font again keeps it hidden, deleting it removes the file
+- Uploading the font again keeps it hidden, deleting it removes the file, but for a bundled font, that stays on the font picker and so is listed, and can be hidden, even without its halves
 
 Only the fonts that the viewport can offer are shown or hidden, the `visible` of any other entry of the catalog (eg: a font with a single half) being `null`.
 

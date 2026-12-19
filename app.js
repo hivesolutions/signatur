@@ -600,7 +600,10 @@ app.get("/settings/fonts", lib.requireAdmin, (req, res, next) => {
             util.Logging.error(err);
         }
 
-        const names = Array.from(new Set([...ttfNames, ...f3sNames]));
+        // lists the bundled fonts even without any of their halves, as the
+        // viewport offers them anyway and they could not be hidden
+        const installed = new Set([...ttfNames, ...f3sNames]);
+        const names = Array.from(new Set([...installed, ...visibility.keys()]));
         names.sort();
         const fonts = [];
         for (const name of names) {
@@ -610,7 +613,7 @@ app.get("/settings/fonts", lib.requireAdmin, (req, res, next) => {
                 ttf: null,
                 f3s: null,
                 visible: visibility.has(name) ? visibility.get(name) : null,
-                removable: !EMOJIS_OWNED_FONTS.has(name)
+                removable: installed.has(name) && !EMOJIS_OWNED_FONTS.has(name)
             };
             if (ttfNames.has(name)) {
                 const stat = await fs.stat(path.join(fontsDirectory, `${name}.ttf`));
@@ -757,11 +760,19 @@ app.post("/settings/fonts/:name/delete", lib.requireAdmin, (req, res, next) => {
             return;
         }
 
+        // forgets that the font was hidden, as another one uploaded with
+        // the same name is meant to be visible from the start, but for the
+        // bundled fonts, that the viewport offers even once deleted; it
+        // comes before the files so a failure leaves them to be retried
+        const fontsDirectory = path.join(__dirname, "static", "fonts");
+        if (!lib.BUNDLED_FONTS.has(name)) {
+            await lib.setFontVisible(fontsDirectory, name, true);
+        }
+
         // removes both halves of the font pair, treating missing
         // files as already deleted so a re-run cleans up any
         // partial state left behind by a previous failure, along
         // with the adjusted counterpart of the uploaded fonts
-        const fontsDirectory = path.join(__dirname, "static", "fonts");
         const targets = [
             path.join(fontsDirectory, `${name}.ttf`),
             path.join(fontsDirectory, `${name}${lib.ADJUSTED_FONT_SUFFIX}.ttf`),
@@ -781,10 +792,6 @@ app.post("/settings/fonts/:name/delete", lib.requireAdmin, (req, res, next) => {
             res.status(404).json({ error: "font not found" });
             return;
         }
-
-        // forgets that the font was hidden, as another one uploaded with
-        // the same name is meant to be visible from the start
-        await lib.setFontVisible(fontsDirectory, name, true);
 
         res.json({ status: "ok" });
     }
