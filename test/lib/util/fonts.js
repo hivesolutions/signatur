@@ -79,6 +79,26 @@ describe("Fonts", function() {
         };
     };
 
+    describe("#INTERFACE_FONTS", function() {
+        it("should have every family of the interface that a font can be named as", () => {
+            const styles = fs.readFileSync(
+                path.join(__dirname, "..", "..", "..", "static", "css", "bundle.css"),
+                "utf8"
+            );
+            const generic = ["inherit", "monospace", "sans-serif"];
+            const names = new Set();
+            for (const match of styles.matchAll(/font-family:([^;}]+)/g)) {
+                for (const family of match[1].split(",")) {
+                    names.add(family.replace(/["']/g, "").trim().toLowerCase());
+                }
+            }
+            const valid = [...names].filter(
+                name => lib.FONT_NAME_PATTERN.test(name) && !generic.includes(name)
+            );
+            assert.deepStrictEqual(valid.sort(), [...lib.INTERFACE_FONTS].sort());
+        });
+    });
+
     describe("#adjustFont()", function() {
         it("should set the em for the capitals to be 0.7 of it", () => {
             const font = readFont(lib.adjustFont(buildFont(buildTables(750))));
@@ -302,6 +322,7 @@ describe("Fonts", function() {
 
         const install = function(...files) {
             fs.mkdirSync(path.join(directory, "f3s", "fonts"), { recursive: true });
+            fs.mkdirSync(path.join(directory, "f3s", "emoji"), { recursive: true });
             for (const file of files) fs.writeFileSync(path.join(directory, file), "");
         };
 
@@ -331,6 +352,16 @@ describe("Fonts", function() {
             install("lato.ttf", "f3s/fonts/lato.f3s");
             install("helvetica4l.ttf", "f3s/fonts/helvetica4l.f3s");
             assert.deepStrictEqual(await lib.uploadedFonts(directory), []);
+        });
+
+        it("should leave out a font that shares its name with an emoji", async () => {
+            install("amor.ttf", "f3s/fonts/amor.f3s", "f3s/emoji/amor.f3s");
+            install("poiret-one.ttf", "f3s/fonts/poiret-one.f3s", "f3s/emoji/1101.coracao.f3s");
+            const fonts = await lib.uploadedFonts(directory);
+            assert.deepStrictEqual(
+                fonts.map(font => font.name),
+                ["poiret-one"]
+            );
         });
 
         it("should leave out the invalid names", async () => {

@@ -33,7 +33,7 @@ Filenames are validated server side so that arbitrary paths cannot be crafted th
 | Surface         | Pattern                                  | Notes                                                                                                |
 | --------------- | ---------------------------------------- | ---------------------------------------------------------------------------------------------------- |
 | emoji `.f3s`    | `^[a-z0-9]+(?:[-.][a-z0-9]+)*\.f3s$`     | Lowercase alphanumeric segments separated by hyphens or dots so `1101.coracao` keeps working.        |
-| text font name  | `^[a-z0-9]+(?:-[a-z0-9]+)*$`             | Lowercase alphanumeric segments separated by hyphens, no leading or trailing hyphen. The names of the fonts of the interface and of the installed emojis are refused. |
+| text font name  | `^[a-z0-9]+(?:-[a-z0-9]+)*$`             | Lowercase alphanumeric segments separated by hyphens, no leading or trailing hyphen. The names of the fonts of the interface and of the installed emojis are refused, and a font that already has one is not listed. |
 
 ## Uploaded text fonts
 
