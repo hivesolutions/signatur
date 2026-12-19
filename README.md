@@ -210,7 +210,7 @@ To add a new text font (Helvetica, Roman, Script, etc.) to the system, sign in a
 3. The next time the engraving viewport is opened the new font is on the font picker, for the technologies of `config/master.json` with `uploaded_fonts` set, and its `.f3s` travels along with every print job that uses it.
 4. The `Fonts` tab lists every installed font with both halves status; use the per row delete button to remove stale entries.
 
-The upload also makes a `<name>-f3s.ttf` counterpart out of the display font, the one the pages draw the text with, whose capitals are at the engraved size and centred on the line, as the engraving software sets them. The spacing of the letters is the one of the `.ttf`, so the `.f3s` is expected to be made out of it; the preview of any other pair has to be matched with the `match-f3s-fonts` skill. An `.otf` is only accepted when its capitals already are 0.7 of its em, as its outlines are not resized.
+The upload also makes a `<name>.adjusted.ttf` counterpart out of the display font, the one the pages draw the text with, whose capitals are at the engraved size and centred on the line, as the engraving software sets them. The spacing of the letters is the one of the `.ttf`, so the `.f3s` is expected to be made out of it; the preview of any other pair has to be matched with the `match-f3s-fonts` skill. An `.otf` is only accepted when its capitals already are 0.7 of its em, as its outlines are not resized.
 
 ## Font Management
 
@@ -222,7 +222,7 @@ static/fonts/
   coolemojis.mapping.json         display to engraving bridge (Emojis tab)
   helvetica4l.ttf                 display, browser (Fonts tab)
   poiret-one.ttf                  display, as uploaded (Fonts tab)
-  poiret-one-f3s.ttf              display, adjusted to the engraving (made by the upload)
+  poiret-one.adjusted.ttf         display, adjusted to the engraving (made by the upload)
   ...
   f3s/
     emoji/                        engraving glyphs (Emojis tab)
@@ -238,7 +238,7 @@ The uploads are only kept on this directory, so a deployment that replaces the c
 Filename invariants are validated server side:
 
 * emoji `.f3s` files match `^[a-z0-9]+(?:[-.][a-z0-9]+)*\.f3s$` so the existing `1101.coracao` dotted form keeps working alongside a hyphenated form
-* text font names match `^[a-z0-9]+(?:-[a-z0-9]+)*$` so both halves land at the canonical `<name>.ttf` and `<name>.f3s` paths, and must not end with `-f3s`, the suffix of the adjusted fonts
+* text font names match `^[a-z0-9]+(?:-[a-z0-9]+)*$` so both halves land at the canonical `<name>.ttf` and `<name>.f3s` paths, and can be neither the one of a font of the interface (e.g. `lato`), which would be replaced on every page, nor the one of an installed emoji, as the `.f3s` of both is resolved by its name alone
 
 The following HTTP endpoints back the UI. Every entry is gated by `lib.requireAdmin` except the resolver at the bottom, which is callable by any signed in user so the print confirm modal can attach the engraving payloads to the print envelope without elevating privileges:
 

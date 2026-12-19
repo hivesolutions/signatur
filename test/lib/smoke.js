@@ -575,7 +575,7 @@ describe("Smoke", function() {
         const name = "smoke-font";
         const files = [
             path.join(fontsPath, name + ".ttf"),
-            path.join(fontsPath, name + "-f3s.ttf"),
+            path.join(fontsPath, name + ".adjusted.ttf"),
             path.join(fontsPath, "f3s", "fonts", name + ".f3s")
         ];
 
@@ -583,24 +583,30 @@ describe("Smoke", function() {
             for (const file of files) fs.rmSync(file, { force: true });
         });
 
-        // uploads a font through the multipart form of the Fonts tab,
-        // the display half being the given payload
-        const upload = function(fontName, ttf) {
+        // sends a multipart form with the given fields, keyed by the
+        // value of their disposition
+        const send = function(requestPath, fields) {
             const boundary = "----signaturSmokeBoundary";
-            const field = (header, value) => [
-                "--" + boundary + "\r\nContent-Disposition: form-data; " + header + "\r\n\r\n",
-                value,
-                "\r\n"
-            ];
-            const parts = [
-                ...field('name="name"', fontName),
-                ...field('name="ttf"; filename="font.ttf"', ttf),
-                ...field('name="f3s"; filename="font.f3s"', "smoke"),
-                "--" + boundary + "--\r\n"
-            ];
-            return request("POST", "/settings/fonts", {
+            const parts = [];
+            for (const field of Object.keys(fields)) {
+                parts.push("--" + boundary + "\r\n");
+                parts.push("Content-Disposition: form-data; " + field + "\r\n\r\n");
+                parts.push(fields[field], "\r\n");
+            }
+            parts.push("--" + boundary + "--\r\n");
+            return request("POST", requestPath, {
                 headers: { "Content-Type": "multipart/form-data; boundary=" + boundary },
                 body: Buffer.concat(parts.map(part => Buffer.from(part)))
+            });
+        };
+
+        // uploads a font through the form of the Fonts tab, the display
+        // half being the given payload
+        const upload = function(fontName, ttf) {
+            return send("/settings/fonts", {
+                'name="name"': fontName,
+                'name="ttf"; filename="font.ttf"': ttf,
+                'name="f3s"; filename="font.f3s"': "smoke"
             });
         };
 
@@ -621,12 +627,12 @@ describe("Smoke", function() {
             const styles = await request("GET", "/fonts.css", { skipAuth: true });
             assert.strictEqual(styles.status, 200);
             assert.strictEqual(styles.headers["content-type"], "text/css; charset=utf-8");
-            assert.ok(styles.body.includes("url(/static/fonts/smoke-font-f3s.ttf)"));
+            assert.ok(styles.body.includes("url(/static/fonts/smoke-font.adjusted.ttf)"));
 
             const list = JSON.parse((await request("GET", "/settings/fonts")).body);
             const names = list.fonts.map(font => font.name);
             assert.ok(names.includes(name));
-            assert.ok(!names.some(value => value.endsWith("-f3s")));
+            assert.ok(!names.some(value => value.includes("adjusted")));
 
             const removed = await request("POST", "/settings/fonts/" + name + "/delete");
             assert.strictEqual(removed.status, 200);
@@ -642,13 +648,42 @@ describe("Smoke", function() {
             assert.ok(!files.some(file => fs.existsSync(file)));
         });
 
-        it("should reject the suffix of the adjusted fonts", async () => {
+        it("should reject the name of a font of the interface", async () => {
             const ttf = fs.readFileSync(path.join(fontsPath, "roman4l.ttf"));
-            const response = await upload("roman4l-f3s", ttf);
+            const response = await upload("lato", ttf);
             assert.strictEqual(response.status, 400);
             assert.deepStrictEqual(JSON.parse(response.body).errors, [
-                "name must not end with -f3s"
+                "name is reserved by the interface"
             ]);
+        });
+
+        it("should not let a font and an emoji share a name", async () => {
+            const ttf = fs.readFileSync(path.join(fontsPath, "roman4l.ttf"));
+            const emoji = {
+                'name="filename"': name + ".f3s",
+                'name="file"; filename="emoji.f3s"': "emoji"
+            };
+            const emojiPath = path.join(fontsPath, "f3s", "emoji", name + ".f3s");
+            try {
+                assert.strictEqual((await upload(name, ttf)).status, 200);
+                let response = await send("/settings/emojis/f3s", emoji);
+                assert.strictEqual(response.status, 400);
+                assert.deepStrictEqual(JSON.parse(response.body).errors, [
+                    '"smoke-font.f3s" is already in use by a font'
+                ]);
+                assert.ok(!fs.existsSync(emojiPath));
+
+                await request("POST", "/settings/fonts/" + name + "/delete");
+                assert.strictEqual((await send("/settings/emojis/f3s", emoji)).status, 200);
+                response = await upload(name, ttf);
+                assert.strictEqual(response.status, 400);
+                assert.deepStrictEqual(JSON.parse(response.body).errors, [
+                    'name "smoke-font" is already in use by an emoji'
+                ]);
+                assert.ok(!files.some(file => fs.existsSync(file)));
+            } finally {
+                fs.rmSync(emojiPath, { force: true });
+            }
         });
 
         it("should only show an uploaded font for the technologies that engrave it", async () => {
@@ -674,19 +709,41 @@ describe("Smoke", function() {
             }
         });
 
-        it("should keep the counterpart of a bundled font", async () => {
-            const counterpart = path.join(fontsPath, "roman4l-f3s.ttf");
+        it("should not show a bundled font twice", async () => {
+            // restores the engraving half found, if any, as it may have
+            // been uploaded by the developer
             const engraving = path.join(fontsPath, "f3s", "fonts", "roman4l.f3s");
-            const original = fs.readFileSync(counterpart);
+            const original = fs.existsSync(engraving) ? fs.readFileSync(engraving) : null;
             const ttf = fs.readFileSync(path.join(fontsPath, "roman4l.ttf"));
             try {
                 const response = await upload("roman4l", ttf);
                 assert.strictEqual(response.status, 200);
-                assert.ok(fs.readFileSync(counterpart).equals(original));
+                assert.ok(!fs.existsSync(path.join(fontsPath, "roman4l.adjusted.ttf")));
                 const viewport = await request("GET", "/viewport");
                 assert.ok(!viewport.body.includes('data-font="roman4l"'));
             } finally {
-                fs.rmSync(engraving, { force: true });
+                if (original) fs.writeFileSync(engraving, original);
+                else fs.rmSync(engraving, { force: true });
+            }
+        });
+
+        it("should render the viewport when the fonts can not be listed", async () => {
+            // replaces the directory of the engraving halves by a file, so
+            // reading it fails with an error other than a missing directory
+            const directory = path.join(fontsPath, "f3s");
+            const backup = directory + ".bak";
+            fs.mkdirSync(directory, { recursive: true });
+            fs.renameSync(directory, backup);
+            try {
+                fs.writeFileSync(directory, "");
+                const viewport = await request("GET", "/viewport");
+                assert.strictEqual(viewport.status, 200);
+                assert.ok(viewport.body.includes('data-font="Roman 4L"'));
+                const styles = await request("GET", "/fonts.css");
+                assert.strictEqual(styles.status, 500);
+            } finally {
+                fs.rmSync(directory);
+                fs.renameSync(backup, directory);
             }
         });
     });

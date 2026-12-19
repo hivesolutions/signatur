@@ -191,6 +191,21 @@ describe("Fonts", function() {
             assert.strictEqual(sum, 0xb1b0afba);
         });
 
+        it("should refuse a CFF font that does not state its capitals", () => {
+            const tables = buildTables(750, 1);
+            tables["CFF "] = Buffer.alloc(4);
+            delete tables.glyf;
+            delete tables.loca;
+            assert.throws(
+                () => lib.adjustFont(buildFont(tables)),
+                /font must be a TTF for its capitals to be resized/
+            );
+
+            // a font without an H, such as one of symbols, has none to state
+            delete tables.cmap;
+            assert.strictEqual(readFont(lib.adjustFont(buildFont(tables))).unitsPerEm, 1000);
+        });
+
         it("should only take a CFF font that needs no resizing", () => {
             const fitting = buildTables(700);
             fitting["CFF "] = Buffer.alloc(4);
@@ -233,6 +248,27 @@ describe("Fonts", function() {
             assert.throws(() => lib.adjustFont(font), /font is damaged/);
         });
 
+        it("should refuse tables too short for their fields", () => {
+            const lengths = { head: 53, hhea: 35, "OS/2": 68 };
+            for (const tag of Object.keys(lengths)) {
+                const tables = buildTables(750);
+                tables[tag] = tables[tag].subarray(0, lengths[tag]);
+                assert.throws(() => lib.adjustFont(buildFont(tables)), /font is damaged/, tag);
+            }
+        });
+
+        it("should measure the H when the table has no room for the capitals", () => {
+            // follows it with a table that would be read as capitals of 750
+            const tables = buildTables(650);
+            const os2 = tables["OS/2"].subarray(0, 86);
+            delete tables["OS/2"];
+            const next = Buffer.from([0x02, 0xee, 0x00, 0x00]);
+            const font = readFont(
+                lib.adjustFont(buildFont(Object.assign({ "OS/2": os2, aaaa: next }, tables)))
+            );
+            assert.strictEqual(font.unitsPerEm, 929);
+        });
+
         it("should refuse a truncated font that still has its metrics", () => {
             const tables = buildTables(750);
             tables.zzzz = Buffer.alloc(64);
@@ -270,11 +306,19 @@ describe("Fonts", function() {
         };
 
         it("should list the fonts with both halves by name", async () => {
-            install("poiret-one.ttf", "poiret-one-f3s.ttf", "f3s/fonts/poiret-one.f3s");
+            install("poiret-one.ttf", "poiret-one.adjusted.ttf", "f3s/fonts/poiret-one.f3s");
             install("amor.ttf", "f3s/fonts/amor.f3s");
             assert.deepStrictEqual(await lib.uploadedFonts(directory), [
                 { name: "amor", label: "Amor", file: "amor.ttf" },
-                { name: "poiret-one", label: "Poiret One", file: "poiret-one-f3s.ttf" }
+                { name: "poiret-one", label: "Poiret One", file: "poiret-one.adjusted.ttf" }
+            ]);
+        });
+
+        it("should not take another font for an adjusted one", async () => {
+            install("amor.ttf", "f3s/fonts/amor.f3s", "amor-f3s.ttf", "f3s/fonts/amor-f3s.f3s");
+            assert.deepStrictEqual(await lib.uploadedFonts(directory), [
+                { name: "amor-f3s", label: "Amor F3s", file: "amor-f3s.ttf" },
+                { name: "amor", label: "Amor", file: "amor.ttf" }
             ]);
         });
 
@@ -283,8 +327,13 @@ describe("Fonts", function() {
             assert.deepStrictEqual(await lib.uploadedFonts(directory), []);
         });
 
-        it("should leave out the bundled fonts and the invalid names", async () => {
+        it("should leave out the fonts of the interface and the bundled ones", async () => {
+            install("lato.ttf", "f3s/fonts/lato.f3s");
             install("helvetica4l.ttf", "f3s/fonts/helvetica4l.f3s");
+            assert.deepStrictEqual(await lib.uploadedFonts(directory), []);
+        });
+
+        it("should leave out the invalid names", async () => {
             install("Not Valid.ttf", "f3s/fonts/Not Valid.f3s");
             install("notes.ttf", "f3s/fonts/notes.txt");
             assert.deepStrictEqual(await lib.uploadedFonts(directory), []);
@@ -305,11 +354,11 @@ describe("Fonts", function() {
         it("should declare a font face per font", () => {
             const styles = lib.fontFaces([
                 { name: "amor", label: "Amor", file: "amor.ttf" },
-                { name: "poiret-one", label: "Poiret One", file: "poiret-one-f3s.ttf" }
+                { name: "poiret-one", label: "Poiret One", file: "poiret-one.adjusted.ttf" }
             ]);
             assert.strictEqual(styles.match(/@font-face/g).length, 2);
             assert.ok(styles.includes('font-family: "poiret-one";'));
-            assert.ok(styles.includes("src: url(/static/fonts/poiret-one-f3s.ttf);"));
+            assert.ok(styles.includes("src: url(/static/fonts/poiret-one.adjusted.ttf);"));
         });
 
         it("should be empty without fonts", () => {

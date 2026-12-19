@@ -488,6 +488,19 @@ app.post("/settings/emojis/f3s", lib.requireAdmin, emojisF3sUpload, (req, res, n
             errors.push("file is required");
         }
 
+        // refuses the name of an uploaded font, as the engraving half
+        // of both is resolved by the name alone when the job is sent
+        // and the one of the emoji would be engraved for the font
+        if (filename && errors.length === 0) {
+            const fontPath = path.join(__dirname, "static", "fonts", "f3s", "fonts", filename);
+            try {
+                await fs.access(fontPath);
+                errors.push(`"${filename}" is already in use by a font`);
+            } catch (err) {
+                // file does not exist, which is the expected state
+            }
+        }
+
         if (errors.length > 0) {
             res.status(400).json({ errors: errors });
             return;
@@ -568,7 +581,6 @@ app.get("/settings/fonts", lib.requireAdmin, (req, res, next) => {
             const name = file.slice(0, -4);
             if (!lib.FONT_NAME_PATTERN.test(name)) continue;
             if (EMOJIS_OWNED_FONTS.has(name)) continue;
-            if (name.endsWith(lib.ADJUSTED_FONT_SUFFIX)) continue;
             ttfNames.add(name);
         }
         for (const file of f3sFiles) {
@@ -616,8 +628,8 @@ app.post("/settings/fonts", lib.requireAdmin, fontsUpload, (req, res, next) => {
             );
         } else if (EMOJIS_OWNED_FONTS.has(name)) {
             errors.push("name is reserved by the Emojis tab");
-        } else if (name.endsWith(lib.ADJUSTED_FONT_SUFFIX)) {
-            errors.push(`name must not end with ${lib.ADJUSTED_FONT_SUFFIX}`);
+        } else if (lib.INTERFACE_FONTS.has(name)) {
+            errors.push("name is reserved by the interface");
         }
 
         const ttfFile = req.files && req.files.ttf ? req.files.ttf[0] : null;
@@ -628,6 +640,26 @@ app.post("/settings/fonts", lib.requireAdmin, fontsUpload, (req, res, next) => {
         if (ttfFile) {
             for (const message of lib.validateEmojisFont(ttfFile.buffer)) {
                 errors.push(message);
+            }
+        }
+
+        // refuses the name of an installed emoji, as the engraving half
+        // of both is resolved by the name alone when the job is sent
+        // and the one of the emoji would be engraved for the font
+        if (errors.length === 0) {
+            const emojiPath = path.join(
+                __dirname,
+                "static",
+                "fonts",
+                "f3s",
+                "emoji",
+                `${name}.f3s`
+            );
+            try {
+                await fs.access(emojiPath);
+                errors.push(`name "${name}" is already in use by an emoji`);
+            } catch (err) {
+                // file does not exist, which is the expected state
             }
         }
 
@@ -688,11 +720,9 @@ app.post("/settings/fonts/:name/delete", lib.requireAdmin, (req, res, next) => {
         const fontsDirectory = path.join(__dirname, "static", "fonts");
         const targets = [
             path.join(fontsDirectory, `${name}.ttf`),
+            path.join(fontsDirectory, `${name}${lib.ADJUSTED_FONT_SUFFIX}.ttf`),
             path.join(fontsDirectory, "f3s", "fonts", `${name}.f3s`)
         ];
-        if (!lib.BUNDLED_FONTS.has(name)) {
-            targets.push(path.join(fontsDirectory, `${name}${lib.ADJUSTED_FONT_SUFFIX}.ttf`));
-        }
         let removed = false;
         for (const target of targets) {
             try {
@@ -886,6 +916,16 @@ app.get("/viewport", (req, res, next) => {
         req.session.config = req.session.config || {};
         req.session.config.text = req.query.text || req.session.config.text || null;
         const features = lib.resolveFeatures(req.session);
+
+        // keeps the viewport working with the bundled fonts when the
+        // uploaded ones can not be listed (eg: permissions), logging the
+        // error so it is not mistaken for a catalog without fonts
+        let uploadedFonts = [];
+        try {
+            uploadedFonts = await lib.uploadedFonts(path.join(__dirname, "static", "fonts"));
+        } catch (err) {
+            util.Logging.error(err);
+        }
         res.render("viewport" + (locale ? `-${locale}` : ""), {
             fullscreen: fullscreen,
             theme: theme,
@@ -895,7 +935,7 @@ app.get("/viewport", (req, res, next) => {
             options: master[req.session.config.technology] || {},
             config: req.session.config || {},
             text: lib.deserializeText(req.session.config.text) || null,
-            uploadedFonts: await lib.uploadedFonts(path.join(__dirname, "static", "fonts")),
+            uploadedFonts: uploadedFonts,
             viewportMode: req.session.viewport_mode === "store" ? "store" : "technical",
             features: features,
             featuresb64: Buffer.from(JSON.stringify(features)).toString("base64"),

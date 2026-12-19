@@ -12,7 +12,7 @@ static/fonts/
   coolemojis.mapping.json         Cool Emojis display to engraving bridge
   helvetica4l.ttf                 text font display half (browser)
   poiret-one.ttf                  uploaded text font display half, as uploaded
-  poiret-one-f3s.ttf              uploaded text font display half, adjusted to the engraving
+  poiret-one.adjusted.ttf         uploaded text font display half, adjusted to the engraving
   ...
   f3s/
     emoji/                        Cool Emojis engraving glyphs (one per char)
@@ -33,18 +33,18 @@ Filenames are validated server side so that arbitrary paths cannot be crafted th
 | Surface         | Pattern                                  | Notes                                                                                                |
 | --------------- | ---------------------------------------- | ---------------------------------------------------------------------------------------------------- |
 | emoji `.f3s`    | `^[a-z0-9]+(?:[-.][a-z0-9]+)*\.f3s$`     | Lowercase alphanumeric segments separated by hyphens or dots so `1101.coracao` keeps working.        |
-| text font name  | `^[a-z0-9]+(?:-[a-z0-9]+)*$`             | Lowercase alphanumeric segments separated by hyphens, no leading or trailing hyphen and no `-f3s` suffix. |
+| text font name  | `^[a-z0-9]+(?:-[a-z0-9]+)*$`             | Lowercase alphanumeric segments separated by hyphens, no leading or trailing hyphen. The names of the fonts of the interface and of the installed emojis are refused. |
 
 ## Uploaded text fonts
 
-A text font is available on the viewport once both its halves are installed, after the bundled fonts and only for the technologies with `uploaded_fonts` set on `config/master.json`. The text refers to it by its canonical name, the one its `.f3s` is resolved and engraved with, the label shown to the user being made out of it (`Poiret One` for `poiret-one`).
+A text font is available on the viewport once both its halves are installed, after the bundled text fonts and only for the technologies with `uploaded_fonts` set on `config/master.json`. The text refers to it by its canonical name, the one its `.f3s` is resolved and engraved with, the label shown to the user being made out of it (`Poiret One` for `poiret-one`).
 
-The viewport draws a font with its em at 1/0.7 of the font size, so the capitals are only drawn at the size they are engraved with when they are 0.7 of the em, and centres the text by its line box. `adjustFont(buffer)` in `lib/util/fonts.js` makes the `<name>-f3s.ttf` counterpart of an upload follow both rules, changing only the metrics of the font:
+The viewport draws a font with its em at 1/0.7 of the font size, so the capitals are only drawn at the size they are engraved with when they are 0.7 of the em, and centres the text by its line box. `adjustFont(buffer)` in `lib/util/fonts.js` makes the `<name>.adjusted.ttf` counterpart of an upload follow both rules, changing only the metrics of the font:
 
 - the units per em are the height of the capitals over 0.7, the height being the one stated by the OS/2 table (`sCapHeight`) or else the top of the `H`, the same rule the capitals of a converted `.f3s` are sized by
 - the ascent and the descent keep their sum and differ by the height of the capitals, on the hhea, the typographic and the Windows metrics
 
-The outlines and the spacing are the ones of the upload. A CFF font (`.otf`) whose capitals are not 0.7 of its em is rejected, as its outlines have an em of their own, and so is a damaged font. An uploaded font without a counterpart is drawn as it is, and uploading a font with the name of a bundled one keeps the bundled counterpart.
+The outlines and the spacing are the ones of the upload. A CFF font (`.otf`) whose capitals are not 0.7 of its em, or that has an `H` and does not state its height, is rejected, as its outlines have an em of their own, and so is a damaged font. The counterpart is used whatever the `f3s` mode of the viewport, that only switches the bundled fonts, as the text would otherwise not be drawn at its size. An uploaded font without a counterpart is drawn as it is, and no counterpart is made for the name of a bundled font, which has its own.
 
 ## Mapping JSON
 
