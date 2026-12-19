@@ -58,12 +58,17 @@ const F3S_FONTS = {
     "Script Round 1L": "url(/static/fonts/scriptround1l-f3s.ttf)"
 };
 
+// fonts listed by the viewport, the ones that the inspirations of a
+// profile can be made with
+const FONTS = ["Helvetica 4L", "Cool Emojis"];
+
 // profiles served to the viewport, a plate whose safe area is
 // 30 mm wide (90 px once scaled), a finer twin of it whose font
 // size slider moves in half unit steps, an automatically sized
-// twin that declares no step at all, a double sided twin and two
+// twin that declares no step at all, a double sided twin, two
 // twins whose machine sets the depth of the diamond tip, the
-// second one to zero
+// second one to zero, and a twin with inspirations, some of them
+// with a font that the viewport does not list
 const PROFILES = {
     plate: {
         id: "plate",
@@ -133,6 +138,43 @@ const PROFILES = {
         font_size: { mode: "manual", default: 2, min: 1, max: 8, step: 1 },
         text: { max_lines: 2 },
         machine: { viewport_width: 30, viewport_height: 10, depth: 0 }
+    },
+    inspired: {
+        id: "inspired",
+        name: "Inspired",
+        width: 30,
+        height: 10,
+        unit: "mm",
+        orientation: "landscape",
+        padding: { top: 0, right: 0, bottom: 0, left: 0 },
+        font_size: { mode: "manual", default: 2, min: 1, max: 8, step: 1 },
+        text: { max_lines: 2 },
+        _inspirations: [
+            { title: "Listed", text: [["Helvetica 4L", "A"]] },
+            { title: "Hidden", text: [["Script 4L", "A"]] },
+            {
+                title: "Mixed",
+                text: [["Cool Emojis", "A"], [null, "\n"], ["Helvetica 4L", "B"]]
+            },
+            { title: "Partly hidden", text: [["Helvetica 4L", "A"], ["Script 4L", "B"]] },
+            {
+                title: "Hidden back",
+                text: [["Helvetica 4L", "A"]],
+                back: { text: [["Script 4L", "B"]] }
+            }
+        ]
+    },
+    unoffered: {
+        id: "unoffered",
+        name: "Unoffered",
+        width: 30,
+        height: 10,
+        unit: "mm",
+        orientation: "landscape",
+        padding: { top: 0, right: 0, bottom: 0, left: 0 },
+        font_size: { mode: "manual", default: 2, min: 1, max: 8, step: 1 },
+        text: { max_lines: 2 },
+        _inspirations: [{ title: "Hidden", text: [["Script 4L", "A"]] }]
     }
 };
 
@@ -393,6 +435,14 @@ describe("Main", function() {
         viewport.appendTo(body);
         container = jQuery('<div class="viewer-container"><span class="caret">|</span></div>');
         container.appendTo(preview);
+        const fontsContainer = jQuery('<div class="fonts-container"></div>');
+        for (const font of FONTS) {
+            fontsContainer.append('<div class="font" data-font="' + font + '"></div>');
+        }
+        viewport.children(".main-container").append(fontsContainer);
+        const inspirations = jQuery('<div class="inspiration-panel"></div>').appendTo(body);
+        inspirations.append('<div class="inspiration-panel-body"></div>');
+        inspirations.children().append('<div class="inspiration-thumbnails"></div>');
         const faces = jQuery('<div class="viewport-faces"></div>').appendTo(body);
         faces.append('<div class="viewport-faces-thumbnails"></div>');
         body.append('<div class="toast"></div>');
@@ -669,6 +719,36 @@ describe("Main", function() {
         it("should hide the F3S fonts option once no profile is selected", () => {
             jQuery(".profile-select").val("").trigger("change");
             assert.strictEqual(jQuery(".viewport-options-f3s").hasClass("visible"), false);
+        });
+    });
+
+    describe("#offerInspirations()", function() {
+        // returns the titles of the inspirations offered to the operator
+        const titles = function() {
+            return jQuery(".inspiration-thumb-title")
+                .map(function() {
+                    return jQuery(this).text();
+                })
+                .get();
+        };
+
+        it("should leave out the inspirations with a font that is not listed", () => {
+            select("inspired");
+            assert.deepStrictEqual(titles(), ["Listed", "Mixed"]);
+            assert.strictEqual(jQuery(".inspiration-panel").hasClass("visible"), true);
+        });
+
+        it("should hide the panel once there is none to offer", () => {
+            select("inspired");
+            select("unoffered");
+            assert.deepStrictEqual(titles(), []);
+            assert.strictEqual(jQuery(".inspiration-panel").hasClass("visible"), false);
+        });
+
+        it("should leave a profile without inspirations as it is", () => {
+            select("inspired");
+            select("plate");
+            assert.strictEqual(jQuery(".inspiration-panel").hasClass("visible"), false);
         });
     });
 

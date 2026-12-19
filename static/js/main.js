@@ -1533,7 +1533,7 @@ jQuery(document).ready(function() {
         updateProfileInfo(currentProfile);
         updateFontSizeControls(currentProfile);
         applyFontSize();
-        inspirationPanel.inspirationpanel("update", currentProfile);
+        inspirationPanel.inspirationpanel("update", offerInspirations(currentProfile));
 
         // resets the face state on a full profile switch so the back
         // face never bleeds across profiles, keeping the active face
@@ -1558,6 +1558,25 @@ jQuery(document).ready(function() {
         if (calligraphyMode.prop("checked") && currentProfile) {
             initCalligraphy();
         }
+    };
+
+    // leaves out of a profile the inspirations that use a font that
+    // is not on the fonts container (eg: hidden on the settings), as
+    // the operator would not be able to go on writing with it
+    const offerInspirations = function(profile) {
+        if (!profile || !profile._inspirations) return profile;
+        const fonts = jQuery(".font", fontsContainer)
+            .map(function() {
+                return jQuery(this).attr("data-font");
+            })
+            .get();
+        const inspirations = profile._inspirations.filter(function(inspiration) {
+            const back = inspiration.back ? inspiration.back.text : [];
+            return inspiration.text.concat(back).every(function(entry) {
+                return entry[0] === null || fonts.includes(entry[0]);
+            });
+        });
+        return Object.assign({}, profile, { _inspirations: inspirations });
     };
 
     // applies the profile's default font on initial load by clicking

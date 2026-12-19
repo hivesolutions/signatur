@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * Support for the key the headless service requires, sent with every receipt and image render
 * Uploaded fonts on the font picker of the viewport, ready to be engraved the next time it is opened - [#97](https://github.com/hivesolutions/signatur/issues/97)
 * Uploaded fonts are previewed at the size and height they are engraved with - [#98](https://github.com/hivesolutions/signatur/issues/98)
+* Choice of which fonts are visible to the users, for each font on the settings - [#101](https://github.com/hivesolutions/signatur/issues/101)
 
 ### Changed
 
@@ -22,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * Locale of a request limited to the supported ones, so an unknown one shows the default pages instead of an error and can no longer select another page
 * Receipt and image rendering, which failed on every request since the move to the built-in fetch
 * Characters of the text, report and editor pages escaped in every language, so a crafted text can no longer inject markup or scripts
+* Inspirations made with a font that is not available are no longer offered, as they were only half applied - [#101](https://github.com/hivesolutions/signatur/issues/101)
 
 ## [1.7.0] - 2026-11-12
 

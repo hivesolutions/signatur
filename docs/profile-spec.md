@@ -29,7 +29,7 @@ PNG background assets live alongside the JSON files under `static/profiles/` and
 | `background`    | string  |    no    | PNG filename under `static/profiles/` used as the preview background.                 |
 | `sku`           | string  |    no    | Stock keeping unit code displayed alongside the product name on the welcome catalog.  |
 | `category`      | string  |    no    | Free form category slug that groups profiles on the welcome catalog into sections.    |
-| `default_font`  | string  |    no    | Font name (e.g. `Helvetica 4L`) auto-selected on initial load when no font is active. |
+| `default_font`  | string  |    no    | Font name (e.g. `Helvetica 4L`) auto-selected on initial load when no font is active, if it is visible. |
 | `enabled`       | boolean |    no    | When `false`, the profile is hidden from the catalog.                                 |
 | `inspirations`  | string  |    no    | Filename of an inspirations JSON file (without the `.json` extension is not enough).  |
 | `font_size`     | object  |   yes    | See [font_size](#font_size).                                                          |

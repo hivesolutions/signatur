@@ -255,22 +255,22 @@
                     </div>
                 </div>
                 <div class="fonts-container">
-                    <% if (!options.fonts || options.fonts.includes("helvetica1l")) { %>
+                    <% if (isFontVisible("helvetica1l")) { %>
                         <div class="font" data-font="Helvetica 1L" style="font-family: 'Helvetica 1L';">Helvetica 1L</div>
                     <% } %>
-                    <% if (!options.fonts || options.fonts.includes("helvetica4l")) { %>
+                    <% if (isFontVisible("helvetica4l")) { %>
                         <div class="font" data-font="Helvetica 4L" style="font-family: 'Helvetica 4L';">Helvetica 4L</div>
                     <% } %>
-                    <% if (!options.fonts || options.fonts.includes("roman4l")) { %>
+                    <% if (isFontVisible("roman4l")) { %>
                         <div class="font" data-font="Roman 4L" style="font-family: 'Roman 4L';">Roman 4L</div>
                     <% } %>
-                    <% if (!options.fonts || options.fonts.includes("script4l")) { %>
+                    <% if (isFontVisible("script4l")) { %>
                         <div class="font" data-font="Script 4L" style="font-family: 'Script 4L';">Script 4L</div>
                     <% } %>
-                    <% if (!options.fonts || options.fonts.includes("script4121l")) { %>
+                    <% if (isFontVisible("script4121l")) { %>
                         <div class="font" data-font="Script 412 1L" style="font-family: 'Script 412 1L';">Script 412 1L</div>
                     <% } %>
-                    <% if (!options.fonts || options.fonts.includes("scriptround1l")) { %>
+                    <% if (isFontVisible("scriptround1l")) { %>
                         <div class="font" data-font="Script Round 1L" style="font-family: 'Script Round 1L';">Script Round 1L</div>
                     <% } %>
                     <% if (!options.fonts || options.uploaded_fonts) { %>
@@ -278,10 +278,10 @@
                             <div class="font" data-font="<%= font.name %>" style="font-family: '<%= font.name %>';"><%= font.label %></div>
                         <% }); %>
                     <% } %>
-                    <% if (!options.fonts || options.fonts.includes("coolemojis")) { %>
+                    <% if (isFontVisible("coolemojis")) { %>
                         <div class="font" data-font="Cool Emojis" style="font-family: 'Helvetica';">Cool Emojis</div>
                     <% } %>
-                    <% if (!options.fonts || options.fonts.includes("coolemojisp")) { %>
+                    <% if (isFontVisible("coolemojisp")) { %>
                         <div class="font" data-font="Cool Emojis Pantograph" style="font-family: 'Helvetica';">Cool Emojis</div>
                     <% } %>
                 </div>
