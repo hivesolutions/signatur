@@ -285,6 +285,10 @@
                          data-label-empty="No fonts installed yet."
                          data-label-delete="Delete"
                          data-label-deleted="Font deleted."
+                         data-label-visible="Visible"
+                         data-label-hidden="Hidden"
+                         data-label-shown="visible to the users the next time the editor is opened."
+                         data-label-concealed="hidden from the users the next time the editor is opened."
                          data-label-network-error="The request failed. The server may be unreachable.">
                         <div class="settings-group">
                             <div class="settings-group-label">Fonts</div>
@@ -305,6 +309,7 @@
                                 <button type="button" class="button button-start fonts-upload">Upload</button>
                             </div>
                             <div class="fonts-feedback" hidden></div>
+                            <div class="fonts-hint">A hidden font is not on the font picker, nor are the inspirations that use it. A text already written with it is still shown and engraved.</div>
                             <div class="fonts-list"></div>
                         </div>
                     </div>

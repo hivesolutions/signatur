@@ -1035,7 +1035,8 @@ const countLines = function(text) {
      * Fonts manager plugin that uploads paired display (`.ttf`)
      * and engraving (`.f3s`) text font payloads from the Fonts tab
      * on the settings screen and renders the installed catalog
-     * alongside a per row delete button.
+     * alongside a per row choice of whether the font is visible to
+     * the users and a per row delete button.
      *
      * Operates on a .settings-tab-content[data-tab=fonts] element
      * and discovers its children (.fonts-upload, .fonts-feedback,
@@ -1064,10 +1065,40 @@ const countLines = function(text) {
             return (bytes / (1024 * 1024)).toFixed(1) + " MB";
         };
 
+        // builds the pair of options that tells if a font is visible
+        // to the users, the one in effect being the one checked, so
+        // the state is read on the same place it is changed on; the
+        // options of a font that the viewport never offers (eg: with a
+        // single half) only keep their place, so the rows stay aligned
+        const buildVisibility = function(context, font) {
+            const options = jQuery("<div></div>");
+            options.addClass("option-chips fonts-row-visibility");
+            for (const visible of [true, false]) {
+                const id = "font-" + font.name + (visible ? "-visible" : "-hidden");
+                const input = jQuery("<input />");
+                input.addClass("option-chip-input");
+                input.attr("type", "radio");
+                input.attr("id", id);
+                input.attr("name", "font_visible_" + font.name);
+                input.attr("value", visible ? "1" : "0");
+                input.prop("checked", font.visible === visible);
+                input.prop("disabled", font.visible === null);
+                options.append(input);
+
+                const label = jQuery("<label></label>");
+                label.addClass("option-chip");
+                label.attr("for", id);
+                label.text(context.attr(visible ? "data-label-visible" : "data-label-hidden"));
+                options.append(label);
+            }
+            options.toggleClass("fonts-row-fixed", font.visible === null);
+            return options;
+        };
+
         // renders the installed fonts list from the response
-        // payload, surfacing the name, the two halves status and a
-        // delete button per row so the admin can both audit the
-        // current state and remove stale entries
+        // payload, surfacing the name, the two halves status, if it
+        // is visible to the users and a delete button per row so the
+        // admin can both audit the current state and change it
         const renderFontsList = function(context, fonts, emptyLabel, deleteLabel) {
             const list = jQuery(".fonts-list", context);
             list.empty();
@@ -1085,7 +1116,8 @@ const countLines = function(text) {
 
                 const name = jQuery("<div></div>");
                 name.addClass("fonts-row-name");
-                name.text(font.name);
+                name.text(font.label);
+                name.attr("title", font.name);
                 row.append(name);
 
                 const halves = jQuery("<div></div>");
@@ -1112,11 +1144,16 @@ const countLines = function(text) {
                 halves.append(f3s);
                 row.append(halves);
 
+                row.append(buildVisibility(context, font));
+                row.toggleClass("fonts-row-hidden", font.visible === false);
+
                 const deleteButton = jQuery("<button></button>");
                 deleteButton.addClass("button button-ghost fonts-delete");
                 deleteButton.attr("type", "button");
                 deleteButton.attr("data-name", font.name);
                 deleteButton.text(deleteLabel);
+                deleteButton.prop("disabled", !font.removable);
+                deleteButton.toggleClass("fonts-row-fixed", !font.removable);
                 row.append(deleteButton);
 
                 list.append(row);
@@ -1150,6 +1187,8 @@ const countLines = function(text) {
             const emptyLabel = context.attr("data-label-empty");
             const deleteLabel = context.attr("data-label-delete");
             const deletedLabel = context.attr("data-label-deleted");
+            const shownLabel = context.attr("data-label-shown");
+            const concealedLabel = context.attr("data-label-concealed");
             const networkErrorLabel = context.attr("data-label-network-error");
             const nameInput = jQuery("#fonts-name", context);
             const ttfInput = jQuery("#fonts-ttf", context);
@@ -1252,6 +1291,49 @@ const countLines = function(text) {
                     showFeedback(feedback, "error", networkErrorLabel);
                 } finally {
                     button.prop("disabled", false);
+                }
+            });
+
+            // registers a delegated change handler on the installed
+            // fonts list that shows or hides a font to the users as
+            // soon as the option is picked, going back to the state of
+            // the server when the request fails so that the option
+            // checked is always the one in effect
+            list.on("change", ".fonts-row-visibility > .option-chip-input", async function() {
+                const row = jQuery(this).closest(".fonts-row");
+                const name = row.attr("data-name");
+                const label = jQuery(".fonts-row-name", row).text();
+                const visible = jQuery(this).val() === "1";
+                const inputs = jQuery(".fonts-row-visibility > .option-chip-input", row);
+                inputs.prop("disabled", true);
+                try {
+                    const response = await fetch(
+                        "/settings/fonts/" + encodeURIComponent(name) + "/visibility",
+                        {
+                            method: "POST",
+                            body: new URLSearchParams({ visible: visible ? "1" : "0" })
+                        }
+                    );
+                    if (response.status !== 200) {
+                        let message = networkErrorLabel;
+                        try {
+                            const payload = await response.json();
+                            message = (payload && payload.error) || message;
+                        } catch (error) {
+                            // silently ignores non JSON error responses
+                        }
+                        showFeedback(feedback, "error", message);
+                        await fetchFontsList(context, emptyLabel, deleteLabel);
+                        return;
+                    }
+                    row.toggleClass("fonts-row-hidden", !visible);
+                    const message = visible ? shownLabel : concealedLabel;
+                    showFeedback(feedback, "success", label + ": " + message);
+                } catch (error) {
+                    showFeedback(feedback, "error", networkErrorLabel);
+                    inputs.filter("[value='" + (visible ? "0" : "1") + "']").prop("checked", true);
+                } finally {
+                    inputs.prop("disabled", false);
                 }
             });
 
@@ -7865,7 +7947,7 @@ jQuery(document).ready(function() {
         updateProfileInfo(currentProfile);
         updateFontSizeControls(currentProfile);
         applyFontSize();
-        inspirationPanel.inspirationpanel("update", currentProfile);
+        inspirationPanel.inspirationpanel("update", offerInspirations(currentProfile));
 
         // resets the face state on a full profile switch so the back
         // face never bleeds across profiles, keeping the active face
@@ -7890,6 +7972,25 @@ jQuery(document).ready(function() {
         if (calligraphyMode.prop("checked") && currentProfile) {
             initCalligraphy();
         }
+    };
+
+    // leaves out of a profile the inspirations that use a font that
+    // is not on the fonts container (eg: hidden on the settings), as
+    // the operator would not be able to go on writing with it
+    const offerInspirations = function(profile) {
+        if (!profile || !profile._inspirations) return profile;
+        const fonts = jQuery(".font", fontsContainer)
+            .map(function() {
+                return jQuery(this).attr("data-font");
+            })
+            .get();
+        const inspirations = profile._inspirations.filter(function(inspiration) {
+            const back = inspiration.back ? inspiration.back.text : [];
+            return inspiration.text.concat(back).every(function(entry) {
+                return entry[0] === null || fonts.includes(entry[0]);
+            });
+        });
+        return Object.assign({}, profile, { _inspirations: inspirations });
     };
 
     // applies the profile's default font on initial load by clicking

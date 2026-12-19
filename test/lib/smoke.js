@@ -579,9 +579,27 @@ describe("Smoke", function() {
             path.join(fontsPath, "f3s", "fonts", name + ".f3s")
         ];
 
+        // marks the fonts hidden by the suite, that are shown again at
+        // the end as the developer may have the application running
+        const markers = [name, "roman4l", "coolemojis"].map(value =>
+            path.join(fontsPath, "hidden", value)
+        );
+
         after(function() {
-            for (const file of files) fs.rmSync(file, { force: true });
+            for (const file of files.concat(markers)) fs.rmSync(file, { force: true });
         });
+
+        // shows or hides a font as the Fonts tab does, with the given
+        // value, as the admin unless other headers are given
+        const setVisible = function(fontName, visible, headers) {
+            return request("POST", "/settings/fonts/" + fontName + "/visibility", {
+                headers: Object.assign(
+                    { "Content-Type": "application/x-www-form-urlencoded" },
+                    headers || {}
+                ),
+                body: "visible=" + visible
+            });
+        };
 
         // sends a multipart form with the given fields, keyed by the
         // value of their disposition
@@ -709,6 +727,115 @@ describe("Smoke", function() {
             }
         });
 
+        it("should hide the bundled fonts from the viewport and show them again", async () => {
+            for (const font of ["roman4l", "coolemojis"]) {
+                const response = await setVisible(font, "0");
+                assert.strictEqual(response.status, 200);
+                assert.deepStrictEqual(JSON.parse(response.body), {
+                    status: "ok",
+                    name: font,
+                    visible: false
+                });
+            }
+            for (const locale of ["", "pt_pt"]) {
+                const viewport = await request("GET", "/viewport?locale=" + locale);
+                assert.strictEqual(viewport.status, 200);
+                assert.ok(!viewport.body.includes('data-font="Roman 4L"'));
+                assert.ok(!viewport.body.includes('data-font="Cool Emojis"'));
+                assert.ok(viewport.body.includes('data-font="Cool Emojis Pantograph"'));
+                assert.ok(viewport.body.includes('data-font="Helvetica 4L"'));
+            }
+            for (const font of ["roman4l", "coolemojis"]) {
+                assert.strictEqual((await setVisible(font, "1")).status, 200);
+            }
+            const viewport = await request("GET", "/viewport?locale=");
+            assert.ok(viewport.body.includes('data-font="Roman 4L"'));
+            assert.ok(viewport.body.includes('data-font="Cool Emojis"'));
+        });
+
+        it("should keep a text written with a font that was hidden", async () => {
+            await upload(name, fs.readFileSync(path.join(fontsPath, "roman4l.ttf")));
+            await setVisible(name, "0");
+            const text = "text=" + encodeURIComponent(name + ":A");
+            const viewport = await request("GET", "/viewport?" + text);
+            assert.ok(!viewport.body.includes('data-font="smoke-font"'));
+            assert.ok(viewport.body.includes("font-family: 'smoke-font'"));
+            const report = await request("GET", "/report?" + text);
+            assert.ok(report.body.includes("font-family: 'smoke-font'"));
+
+            // the page rendered for the receipt, the font face and the
+            // engraving half sent with the job are still there too
+            const page = await request("GET", "/text?" + text, { skipAuth: true });
+            assert.ok(page.body.includes("font-family: 'smoke-font'"));
+            const styles = await request("GET", "/fonts.css", { skipAuth: true });
+            assert.ok(styles.body.includes('font-family: "smoke-font"'));
+            const resolved = await request("GET", "/settings/fonts/resolve?names=" + name);
+            assert.ok(name in JSON.parse(resolved.body).fonts);
+        });
+
+        it("should only forget that a font was hidden once it is deleted", async () => {
+            const ttf = fs.readFileSync(path.join(fontsPath, "roman4l.ttf"));
+            await upload(name, ttf);
+            await setVisible(name, "0");
+            await upload(name, ttf);
+            let viewport = await request("GET", "/viewport");
+            assert.ok(!viewport.body.includes('data-font="smoke-font"'));
+
+            await request("POST", "/settings/fonts/" + name + "/delete");
+            await upload(name, ttf);
+            viewport = await request("GET", "/viewport");
+            assert.ok(viewport.body.includes('data-font="smoke-font"'));
+        });
+
+        it("should list which fonts are visible and which can be removed", async () => {
+            await upload(name, fs.readFileSync(path.join(fontsPath, "roman4l.ttf")));
+            await setVisible(name, "0");
+            const list = JSON.parse((await request("GET", "/settings/fonts")).body);
+            const find = value => list.fonts.find(font => font.name === value);
+            assert.strictEqual(find(name).label, "Smoke Font");
+            assert.strictEqual(find(name).visible, false);
+            assert.strictEqual(find("roman4l").label, "Roman 4L");
+            assert.strictEqual(find("roman4l").visible, true);
+            assert.strictEqual(find("roman4l").removable, true);
+            assert.strictEqual(find("coolemojis").visible, true);
+            assert.strictEqual(find("coolemojis").removable, false);
+
+            // the counterpart of a bundled font is not one of the viewport
+            assert.strictEqual(find("roman4l-f3s").label, "roman4l-f3s");
+            assert.strictEqual(find("roman4l-f3s").visible, null);
+        });
+
+        it("should only let an admin show or hide a font", async () => {
+            const response = await setVisible("roman4l", "0", { Cookie: userSessionCookie });
+            assert.strictEqual(response.status, 403);
+            const anonymous = await request("POST", "/settings/fonts/roman4l/visibility", {
+                skipAuth: true,
+                headers: { "Content-Type": "application/x-www-form-urlencoded" },
+                body: "visible=0"
+            });
+            assert.notStrictEqual(anonymous.status, 200);
+            const viewport = await request("GET", "/viewport");
+            assert.ok(viewport.body.includes('data-font="Roman 4L"'));
+        });
+
+        it("should reject what is not a font or a visibility", async () => {
+            for (const [font, visible, status, error] of [
+                ["..%2Fevil", "0", 400, "invalid font name"],
+                ["Roman%204L", "0", 400, "invalid font name"],
+                ["unknown", "0", 404, "font not found"],
+                ["roman4l-f3s", "0", 404, "font not found"],
+                ["roman4l", "no", 400, "visible must be 0 or 1"],
+                ["roman4l", "0&visible=1", 400, "visible must be 0 or 1"]
+            ]) {
+                const response = await setVisible(font, visible);
+                assert.strictEqual(response.status, status, font);
+                assert.strictEqual(JSON.parse(response.body).error, error);
+            }
+            const empty = await request("POST", "/settings/fonts/roman4l/visibility");
+            assert.strictEqual(empty.status, 400);
+            assert.ok(!fs.existsSync(path.join(fontsPath, "hidden", "unknown")));
+        });
+
         it("should not show a bundled font twice", async () => {
             // restores the engraving half found, if any, as it may have
             // been uploaded by the developer
@@ -741,6 +868,12 @@ describe("Smoke", function() {
                 assert.ok(viewport.body.includes('data-font="Roman 4L"'));
                 const styles = await request("GET", "/fonts.css");
                 assert.strictEqual(styles.status, 500);
+
+                // the fonts are still listed, without telling which ones are
+                // visible as it is not known
+                const list = JSON.parse((await request("GET", "/settings/fonts")).body);
+                const font = list.fonts.find(value => value.name === "roman4l");
+                assert.strictEqual(font.visible, null);
             } finally {
                 fs.rmSync(directory);
                 fs.renameSync(backup, directory);

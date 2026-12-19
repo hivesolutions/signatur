@@ -307,6 +307,11 @@ describe("Fonts", function() {
             assert.strictEqual(lib.fontLabel("futura-3l"), "Futura 3l");
             assert.strictEqual(lib.fontLabel("amor"), "Amor");
         });
+
+        it("should use the label of the bundled fonts", () => {
+            assert.strictEqual(lib.fontLabel("script4121l"), "Script 412 1L");
+            assert.strictEqual(lib.fontLabel("coolemojis"), "Cool Emojis");
+        });
     });
 
     describe("#uploadedFonts()", function() {
@@ -378,6 +383,94 @@ describe("Fonts", function() {
             const file = path.join(directory, "file");
             fs.writeFileSync(file, "");
             await assert.rejects(() => lib.uploadedFonts(file), { code: "ENOTDIR" });
+        });
+    });
+
+    describe("#hiddenFonts()", function() {
+        let directory = null;
+
+        beforeEach(function() {
+            directory = fs.mkdtempSync(path.join(os.tmpdir(), "signatur-fonts-"));
+        });
+
+        afterEach(function() {
+            fs.rmSync(directory, { recursive: true });
+        });
+
+        it("should return no fonts before the first one is hidden", async () => {
+            assert.deepStrictEqual(await lib.hiddenFonts(directory), new Set());
+        });
+
+        it("should raise the errors other than a missing directory", async () => {
+            fs.writeFileSync(path.join(directory, "hidden"), "");
+            await assert.rejects(() => lib.hiddenFonts(directory), { code: "ENOTDIR" });
+        });
+    });
+
+    describe("#setFontVisible()", function() {
+        let directory = null;
+
+        beforeEach(function() {
+            directory = fs.mkdtempSync(path.join(os.tmpdir(), "signatur-fonts-"));
+        });
+
+        afterEach(function() {
+            fs.rmSync(directory, { recursive: true });
+        });
+
+        it("should hide a font and show it again", async () => {
+            await lib.setFontVisible(directory, "amor", false);
+            await lib.setFontVisible(directory, "amor", false);
+            assert.deepStrictEqual(await lib.hiddenFonts(directory), new Set(["amor"]));
+            await lib.setFontVisible(directory, "amor", true);
+            await lib.setFontVisible(directory, "amor", true);
+            assert.deepStrictEqual(await lib.hiddenFonts(directory), new Set());
+        });
+
+        it("should show a font when none was ever hidden", async () => {
+            await lib.setFontVisible(directory, "amor", true);
+            assert.deepStrictEqual(fs.readdirSync(directory), []);
+        });
+
+        it("should keep every font hidden at the same time", async () => {
+            const names = Array.from({ length: 20 }, (_value, index) => "font-" + index);
+            await Promise.all(names.map(name => lib.setFontVisible(directory, name, false)));
+            assert.deepStrictEqual(await lib.hiddenFonts(directory), new Set(names));
+        });
+
+        it("should not leave a file that can be taken for a font", async () => {
+            await lib.setFontVisible(directory, "amor", false);
+            assert.deepStrictEqual(await lib.uploadedFonts(directory), []);
+            assert.deepStrictEqual(fs.readdirSync(directory), ["hidden"]);
+        });
+    });
+
+    describe("#fontsVisibility()", function() {
+        let directory = null;
+
+        beforeEach(function() {
+            directory = fs.mkdtempSync(path.join(os.tmpdir(), "signatur-fonts-"));
+        });
+
+        afterEach(function() {
+            fs.rmSync(directory, { recursive: true });
+        });
+
+        it("should tell the visible fonts from the hidden ones", async () => {
+            fs.mkdirSync(path.join(directory, "f3s", "fonts"), { recursive: true });
+            for (const file of ["amor.ttf", "half.ttf", "f3s/fonts/amor.f3s"]) {
+                fs.writeFileSync(path.join(directory, file), "");
+            }
+            await lib.setFontVisible(directory, "script4l", false);
+            await lib.setFontVisible(directory, "amor", false);
+            const visibility = await lib.fontsVisibility(directory);
+            assert.strictEqual(visibility.get("script4l"), false);
+            assert.strictEqual(visibility.get("amor"), false);
+            assert.strictEqual(visibility.get("helvetica1l"), true);
+            assert.strictEqual(visibility.get("coolemojis"), true);
+
+            // a font with a single half is never offered by the viewport
+            assert.strictEqual(visibility.has("half"), false);
         });
     });
 

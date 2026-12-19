@@ -540,10 +540,10 @@ app.post("/settings/emojis/f3s/:filename/delete", lib.requireAdmin, (req, res, n
     clojure().catch(next);
 });
 
-// names owned by the Emojis tab that must stay out of the Fonts
-// catalog so deleting an entry from the Fonts tab can never unlink
-// the display halves of the bundled Cool Emojis font face declared
-// in `static/css/layout.css`
+// names owned by the Emojis tab that the Fonts catalog only lists to
+// be shown or hidden, so deleting an entry from the Fonts tab can
+// never unlink the display halves of the bundled Cool Emojis font
+// face declared in `static/css/layout.css`
 const EMOJIS_OWNED_FONTS = new Set(["coolemojis", "coolemojisp"]);
 
 app.get("/settings/fonts", lib.requireAdmin, (req, res, next) => {
@@ -580,7 +580,6 @@ app.get("/settings/fonts", lib.requireAdmin, (req, res, next) => {
             if (!file.endsWith(".ttf")) continue;
             const name = file.slice(0, -4);
             if (!lib.FONT_NAME_PATTERN.test(name)) continue;
-            if (EMOJIS_OWNED_FONTS.has(name)) continue;
             ttfNames.add(name);
         }
         for (const file of f3sFiles) {
@@ -591,11 +590,28 @@ app.get("/settings/fonts", lib.requireAdmin, (req, res, next) => {
             f3sNames.add(name);
         }
 
+        // tells the fonts that are visible from the hidden ones, with no
+        // value for the ones that the viewport never offers, degrading
+        // to it when the fonts can not be read so they are still listed
+        let visibility = new Map();
+        try {
+            visibility = await lib.fontsVisibility(fontsDirectory);
+        } catch (err) {
+            util.Logging.error(err);
+        }
+
         const names = Array.from(new Set([...ttfNames, ...f3sNames]));
         names.sort();
         const fonts = [];
         for (const name of names) {
-            const entry = { name: name, ttf: null, f3s: null };
+            const entry = {
+                name: name,
+                label: visibility.has(name) ? lib.fontLabel(name) : name,
+                ttf: null,
+                f3s: null,
+                visible: visibility.has(name) ? visibility.get(name) : null,
+                removable: !EMOJIS_OWNED_FONTS.has(name)
+            };
             if (ttfNames.has(name)) {
                 const stat = await fs.stat(path.join(fontsDirectory, `${name}.ttf`));
                 entry.ttf = { size: stat.size, mtime: stat.mtimeMs };
@@ -701,6 +717,34 @@ app.post("/settings/fonts", lib.requireAdmin, fontsUpload, (req, res, next) => {
     clojure().catch(next);
 });
 
+app.post("/settings/fonts/:name/visibility", lib.requireAdmin, (req, res, next) => {
+    async function clojure() {
+        const name = req.params.name;
+        if (!lib.FONT_NAME_PATTERN.test(name)) {
+            res.status(400).json({ error: "invalid font name" });
+            return;
+        }
+        const visible = req.body ? req.body.visible : null;
+        if (visible !== "0" && visible !== "1") {
+            res.status(400).json({ error: "visible must be 0 or 1" });
+            return;
+        }
+
+        // only the fonts that the viewport can offer are accepted, so no
+        // file is ever created for a name that is not the one of a font
+        const fontsDirectory = path.join(__dirname, "static", "fonts");
+        const visibility = await lib.fontsVisibility(fontsDirectory);
+        if (!visibility.has(name)) {
+            res.status(404).json({ error: "font not found" });
+            return;
+        }
+        await lib.setFontVisible(fontsDirectory, name, visible === "1");
+
+        res.json({ status: "ok", name: name, visible: visible === "1" });
+    }
+    clojure().catch(next);
+});
+
 app.post("/settings/fonts/:name/delete", lib.requireAdmin, (req, res, next) => {
     async function clojure() {
         const name = req.params.name;
@@ -737,6 +781,10 @@ app.post("/settings/fonts/:name/delete", lib.requireAdmin, (req, res, next) => {
             res.status(404).json({ error: "font not found" });
             return;
         }
+
+        // forgets that the font was hidden, as another one uploaded with
+        // the same name is meant to be visible from the start
+        await lib.setFontVisible(fontsDirectory, name, true);
 
         res.json({ status: "ok" });
     }
@@ -918,24 +966,31 @@ app.get("/viewport", (req, res, next) => {
         const features = lib.resolveFeatures(req.session);
 
         // keeps the viewport working with the bundled fonts when the
-        // uploaded ones can not be listed (eg: permissions), logging the
-        // error so it is not mistaken for a catalog without fonts
+        // hidden or the uploaded ones can not be listed (eg: permissions),
+        // logging the error so it is not mistaken for a catalog without
+        // fonts
+        const fontsDirectory = path.join(__dirname, "static", "fonts");
+        let hiddenFonts = new Set();
         let uploadedFonts = [];
         try {
-            uploadedFonts = await lib.uploadedFonts(path.join(__dirname, "static", "fonts"));
+            hiddenFonts = await lib.hiddenFonts(fontsDirectory);
+            uploadedFonts = await lib.uploadedFonts(fontsDirectory);
         } catch (err) {
             util.Logging.error(err);
         }
+        const options = master[req.session.config.technology] || {};
         res.render("viewport" + (locale ? `-${locale}` : ""), {
             fullscreen: fullscreen,
             theme: theme,
             conf: lib.conf,
             master: master,
             masterb64: masterb64,
-            options: master[req.session.config.technology] || {},
+            options: options,
             config: req.session.config || {},
             text: lib.deserializeText(req.session.config.text) || null,
-            uploadedFonts: uploadedFonts,
+            uploadedFonts: uploadedFonts.filter(font => !hiddenFonts.has(font.name)),
+            isFontVisible: name =>
+                !hiddenFonts.has(name) && (!options.fonts || options.fonts.includes(name)),
             viewportMode: req.session.viewport_mode === "store" ? "store" : "technical",
             features: features,
             featuresb64: Buffer.from(JSON.stringify(features)).toString("base64"),

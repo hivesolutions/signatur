@@ -4026,8 +4026,16 @@ body.ldj .welcome > .form.form-settings > .welcome-catalog > .settings-container
     text-decoration: underline;
 }
 
+.welcome > .form.form-settings > .welcome-catalog > .settings-container > .settings-group > .fonts-list > .fonts-row.fonts-row-hidden > .fonts-row-name {
+    color: #9aa0ad;
+}
+
 .welcome > .form.form-settings > .welcome-catalog > .settings-container > .settings-group > .fonts-list > .fonts-row > .fonts-delete {
     min-width: 80px;
+}
+
+.welcome > .form.form-settings > .welcome-catalog > .settings-container > .settings-group > .fonts-list > .fonts-row > .fonts-row-fixed {
+    visibility: hidden;
 }
 
 .inspiration-panel {

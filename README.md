@@ -210,6 +210,8 @@ To add a new text font (Helvetica, Roman, Script, etc.) to the system, sign in a
 3. The next time the engraving viewport is opened the new font is on the font picker, for the technologies of `config/master.json` with `uploaded_fonts` set, and its `.f3s` travels along with every print job that uses it.
 4. The `Fonts` tab lists every installed font with both halves status; use the per row delete button to remove stale entries.
 
+Every font is visible to the users until it is hidden with the `Visible` and `Hidden` options of its row, the bundled fonts and the Cool Emojis included. A hidden font is not on the font picker of any user, so its keyboard is not shown either, and neither are the inspirations made with it, while a text that already uses it is still shown and engraved with it. The choice is in effect the next time the viewport is opened, and is only forgotten once the font is deleted.
+
 The upload also makes a `<name>.adjusted.ttf` counterpart out of the display font, the one the pages draw the text with, whose capitals are at the engraved size and centred on the line, as the engraving software sets them. The spacing of the letters is the one of the `.ttf`, so the `.f3s` is expected to be made out of it; the preview of any other pair has to be matched with the `match-f3s-fonts` skill. An `.otf` is only accepted when its capitals already are 0.7 of its em, as its outlines are not resized.
 
 ## Font Management
@@ -231,6 +233,9 @@ static/fonts/
     fonts/                        engraving text fonts (Fonts tab)
       helvetica4l.f3s
       ...
+  hidden/                         an empty file per hidden font (Fonts tab)
+    script4l
+    ...
 ```
 
 The uploads are only kept on this directory, so a deployment that replaces the container must mount `static/fonts` as a volume for them to outlive it, the emojis and the text fonts alike. The fonts bundled with a new image are then hidden by the ones of the volume, that has to be synced with them (a missing `-f3s.ttf` file fails with a 404).
@@ -248,8 +253,9 @@ The following HTTP endpoints back the UI. Every entry is gated by `lib.requireAd
 | `GET`  | `/settings/emojis/f3s`                     | List installed emoji engraving glyphs as `{ fonts: [{ name, size, mtime }, ...] }`.           |
 | `POST` | `/settings/emojis/f3s`                     | Upload one emoji engraving glyph; form fields are `filename` plus the `file` payload.         |
 | `POST` | `/settings/emojis/f3s/:filename/delete`    | Delete one emoji engraving glyph by filename.                                                 |
-| `GET`  | `/settings/fonts`                          | List installed text fonts as `{ fonts: [{ name, ttf, f3s }, ...] }` rows.                     |
+| `GET`  | `/settings/fonts`                          | List installed fonts as `{ fonts: [{ name, label, ttf, f3s, visible, removable }, ...] }`.    |
 | `POST` | `/settings/fonts`                          | Upload one paired text font; form fields are `name` plus the `ttf` and `f3s` file payloads.   |
+| `POST` | `/settings/fonts/:name/visibility`         | Show (`visible=1`) or hide (`visible=0`) a font to the users by canonical name.               |
 | `POST` | `/settings/fonts/:name/delete`             | Delete both halves of a text font by canonical name, along with its adjusted counterpart.     |
 | `GET`  | `/settings/fonts/resolve?names=a,b,c`      | Resolve font names into a `{ fonts: { name: base64 } }` engraving payload map.                |
 

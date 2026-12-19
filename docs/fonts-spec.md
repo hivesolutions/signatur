@@ -22,6 +22,9 @@ static/fonts/
     fonts/                        text fonts engraving halves
       helvetica4l.f3s
       ...
+  hidden/                         an empty file per hidden font
+    script4l
+    ...
 ```
 
 For Cool Emojis the display side ships a single `.ttf` covering every character used in the catalog (A-Z, a-z by default) while the engraving side ships one `.f3s` file per emoji glyph. The `coolemojis.mapping.json` payload bridges the two surfaces, mapping each displayed character to the engraving glyph that should be rendered for it. For regular text fonts the display and engraving halves are one to one and share the same canonical `<name>` stem.
@@ -45,6 +48,17 @@ The viewport draws a font with its em at 1/0.7 of the font size, so the capitals
 - the ascent and the descent keep their sum and differ by the height of the capitals, on the hhea, the typographic and the Windows metrics
 
 The outlines and the spacing are the ones of the upload. A CFF font (`.otf`) whose capitals are not 0.7 of its em, or that has an `H` and does not state its height, is rejected, as its outlines have an em of their own, and so is a damaged font. The counterpart is used whatever the `f3s` mode of the viewport, that only switches the bundled fonts, as the text would otherwise not be drawn at its size. An uploaded font without a counterpart is drawn as it is, and no counterpart is made for the name of a bundled font, which has its own.
+
+## Hidden fonts
+
+A font is hidden by an empty file named after it on `static/fonts/hidden/`, and visible when there is none, so a font is visible as soon as it is uploaded. Being a file per font, the fonts hidden at the same time do not undo each other, and having no extension none of them can be taken for a font. The names are the canonical ones, `coolemojis` and `coolemojisp` for the Cool Emojis.
+
+- A hidden font is left out of the font picker of the viewport, on top of the fonts that each technology has on `config/master.json`, and so are the inspirations with any character on a font that is not on the picker
+- The `default_font` of a profile is not selected when it is hidden, as when the technology does not have it
+- The font faces, the report, the receipt and the engraving payload ignore it, so a text that already uses the font is not changed
+- Uploading the font again keeps it hidden, deleting it removes the file
+
+Only the fonts that the viewport can offer are shown or hidden, the `visible` of any other entry of the catalog (eg: a font with a single half) being `null`.
 
 ## Mapping JSON
 
@@ -75,8 +89,9 @@ Every admin endpoint below is gated by `lib.requireAdmin`. The resolver at the b
 | `GET`  | `/settings/emojis/f3s`                     | List installed emoji engraving glyphs as `{ fonts: [{ name, size, mtime }, ...] }`.         |
 | `POST` | `/settings/emojis/f3s`                     | Upload one emoji engraving glyph; form fields are `filename` plus the `file` payload.       |
 | `POST` | `/settings/emojis/f3s/:filename/delete`    | Delete one emoji engraving glyph by filename.                                               |
-| `GET`  | `/settings/fonts`                          | List installed text fonts as `{ fonts: [{ name, ttf, f3s }, ...] }` rows.                   |
+| `GET`  | `/settings/fonts`                          | List installed fonts as `{ fonts: [{ name, label, ttf, f3s, visible, removable }, ...] }`.  |
 | `POST` | `/settings/fonts`                          | Upload one paired text font; form fields are `name` plus the `ttf` and `f3s` file payloads. |
+| `POST` | `/settings/fonts/:name/visibility`         | Show (`visible=1`) or hide (`visible=0`) a font to the users by canonical name.             |
 | `POST` | `/settings/fonts/:name/delete`             | Delete both halves of a text font by canonical name, along with its adjusted counterpart.   |
 | `GET`  | `/settings/fonts/resolve?names=a,b,c`      | Resolve font names into a `{ fonts: { name: base64 } }` engraving payload map.              |
 
