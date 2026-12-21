@@ -6432,6 +6432,8 @@ jQuery(document).ready(function() {
     const profileInfoRawToggle = jQuery(".profile-info-raw-toggle");
     const profileInfoRaw = jQuery(".profile-info-raw");
     const profileSelector = jQuery(".viewport-options-body");
+    const profileNameContainer = jQuery(".profile-name-container");
+    const profileNameValue = jQuery(".profile-name-value");
     const profileSkuContainer = jQuery(".profile-sku-container");
     const profileSkuValue = jQuery(".profile-sku-value");
     const profileInfoTitle = jQuery(".profile-info-title");
@@ -7577,6 +7579,8 @@ jQuery(document).ready(function() {
             profileInfoRaw.hide();
             profileInfoRawToggle.text(showLabel);
             profileInfoTitle.contents().first().replaceWith(defaultTitle);
+            profileNameValue.text("-");
+            profileNameContainer.removeClass("visible");
             profileSkuValue.text("-");
             profileSkuContainer.removeClass("visible");
             viewportOptionsInstructions.removeClass("visible");
@@ -7588,6 +7592,13 @@ jQuery(document).ready(function() {
             .contents()
             .first()
             .replaceWith(profile.name + " ");
+        if (profile.name) {
+            profileNameValue.text(profile.name);
+            profileNameContainer.addClass("visible");
+        } else {
+            profileNameValue.text("-");
+            profileNameContainer.removeClass("visible");
+        }
         if (profile.sku) {
             profileSkuValue.text(profile.sku);
             profileSkuContainer.addClass("visible");

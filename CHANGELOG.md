@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * Uploaded fonts on the font picker of the viewport, ready to be engraved the next time it is opened - [#97](https://github.com/hivesolutions/signatur/issues/97)
 * Uploaded fonts are previewed at the size and height they are engraved with - [#98](https://github.com/hivesolutions/signatur/issues/98)
 * Choice of which fonts are visible to the users, for each font on the settings - [#101](https://github.com/hivesolutions/signatur/issues/101)
+* Product name on the options panel of the viewport, to confirm the piece at a glance before engraving - [#104](https://github.com/hivesolutions/signatur/issues/104)
 
 ### Changed
 
