@@ -67,8 +67,9 @@ const FONTS = ["Helvetica 4L", "Cool Emojis"];
 // size slider moves in half unit steps, an automatically sized
 // twin that declares no step at all, a double sided twin, two
 // twins whose machine sets the depth of the diamond tip, the
-// second one to zero, and a twin with inspirations, some of them
-// with a font that the viewport does not list
+// second one to zero, a twin with inspirations, some of them with
+// a font that the viewport does not list, a twin with no name and
+// a twin whose name carries markup
 const PROFILES = {
     plate: {
         id: "plate",
@@ -175,6 +176,27 @@ const PROFILES = {
         font_size: { mode: "manual", default: 2, min: 1, max: 8, step: 1 },
         text: { max_lines: 2 },
         _inspirations: [{ title: "Hidden", text: [["Script 4L", "A"]] }]
+    },
+    nameless: {
+        id: "nameless",
+        width: 30,
+        height: 10,
+        unit: "mm",
+        orientation: "landscape",
+        padding: { top: 0, right: 0, bottom: 0, left: 0 },
+        font_size: { mode: "manual", default: 2, min: 1, max: 8, step: 1 },
+        text: { max_lines: 2 }
+    },
+    marked: {
+        id: "marked",
+        name: "<b>Marked</b>",
+        width: 30,
+        height: 10,
+        unit: "mm",
+        orientation: "landscape",
+        padding: { top: 0, right: 0, bottom: 0, left: 0 },
+        font_size: { mode: "manual", default: 2, min: 1, max: 8, step: 1 },
+        text: { max_lines: 2 }
     }
 };
 
@@ -412,6 +434,7 @@ describe("Main", function() {
         if (classes) body.addClass(classes);
         const options = jQuery('<div class="viewport-options-body"></div>').appendTo(body);
         options.append('<select class="profile-select"><option value="">None</option></select>');
+        options.append('<div class="profile-name-container"><span class="profile-name-value">-</span></div>');
         options.append('<select class="variant-select"><option value="">None</option></select>');
         const sizes = jQuery('<div class="font-size-container"></div>').appendTo(options);
         for (const name of ["s", "m", "l", "xl", "auto"]) {
@@ -560,6 +583,37 @@ describe("Main", function() {
             assert.deepStrictEqual(families(), Object.keys(F3S_FONTS));
             const params = new URLSearchParams(window.location.search);
             assert.strictEqual(params.get("f3s"), null);
+        });
+    });
+
+    describe("#updateProfileInfo()", function() {
+        it("should show the name of the selected profile", () => {
+            assert.strictEqual(jQuery(".profile-name-container").hasClass("visible"), true);
+            assert.strictEqual(jQuery(".profile-name-value").text(), "Plate");
+        });
+
+        it("should show the name of another profile once selected", () => {
+            select("fine");
+            assert.strictEqual(jQuery(".profile-name-container").hasClass("visible"), true);
+            assert.strictEqual(jQuery(".profile-name-value").text(), "Fine");
+        });
+
+        it("should hide the name once no profile is selected", () => {
+            select("");
+            assert.strictEqual(jQuery(".profile-name-container").hasClass("visible"), false);
+            assert.strictEqual(jQuery(".profile-name-value").text(), "-");
+        });
+
+        it("should hide the name of a profile that has none", () => {
+            select("nameless");
+            assert.strictEqual(jQuery(".profile-name-container").hasClass("visible"), false);
+            assert.strictEqual(jQuery(".profile-name-value").text(), "-");
+        });
+
+        it("should show the name of the profile as text instead of markup", () => {
+            select("marked");
+            assert.strictEqual(jQuery(".profile-name-value").text(), "<b>Marked</b>");
+            assert.strictEqual(jQuery(".profile-name-value").children().length, 0);
         });
     });
 
