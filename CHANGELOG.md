@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * Font matching skill loads the engraving font parser from the package layout of gravo-native
 * Titles in the steps of the CI workflows
 * Python 3.15 in the continuous integration pipeline
+* Line endings of the files normalized to LF
 
 ### Fixed
 
