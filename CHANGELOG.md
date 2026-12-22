@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 * Font matching skill loads the engraving font parser from the package layout of gravo-native
+* Titles in the steps of the CI workflows
 
 ### Fixed
 
